@@ -1,0 +1,41 @@
+# Weekly, grouped, and never a release younger than a week: the dependencies of the game, the Markdown formatter, and
+# the actions that check and publish it. Every update goes through CI like any other change.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dependencies:
+        patterns: ["*"]
+    ignore:
+      # vite-plus bundles Vitest, and Vitest's packages must match it exactly: they move when vite-plus does
+      - dependency-name: vitest
+      - dependency-name: "@vitest/*"
+  - package-ecosystem: uv
+    directory: /tools/markdown
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      markdown:
+        patterns: ["*"]
+    ignore:
+      # mdformat-dollarmath supports mdformat 0.7 only: mdformat 1.0, and mdformat-frontmatter 2.2, which needs it, wait
+      - dependency-name: mdformat
+        versions: [">=0.8"]
+      - dependency-name: mdformat-frontmatter
+        versions: [">=2.2"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

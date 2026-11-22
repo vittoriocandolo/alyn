@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>The score, as the game plays it</title>
+<script type="module">
+  // Plays a night into the game's own sound engine, offline (tools/sound/game.ts sends the night in `window.night`).
+  import { Sound } from "/src/sound/sound.ts";
+  const n = window.night;
+  const ctx = new OfflineAudioContext(2, Math.ceil(n.length * 48000), 48000);
+  const sound = new Sound(
+    false,
+    () => {},
+    () => ctx,
+    (master) => master.connect(ctx.destination),
+    () => ctx.currentTime,
+  );
+  sound.press();
+  sound.begin(n.run, false);
+  for (const cues of n.groups) sound.cues(cues, 0);
+  ctx.suspend(n.close).then(() => {
+    sound.close(n.close);
+    ctx.resume();
+  });
+  ctx.suspend(n.open).then(() => {
+    sound.open(n.open);
+    sound.cues(n.arrive4, n.open);
+    ctx.resume();
+  });
+  // the game's frames: the wall's cover, every 50 ms
+  for (let t = 0.05; t < n.length - 0.1; t += 0.05) {
+    const at = Math.round(t * 1000) / 1000;
+    if (at === n.close || at === n.open) continue;
+    ctx.suspend(at).then(() => {
+      sound.frame({ cover: n.cover[Math.round(at * 20)] ?? 0 });
+      ctx.resume();
+    });
+  }
+  const out = await ctx.startRendering();
+  window.left = Array.from(out.getChannelData(0));
+  window.right = Array.from(out.getChannelData(1));
+  window.done = true;
+</script>

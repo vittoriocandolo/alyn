@@ -1,0 +1,11 @@
+0:03.0  night 3: the five lights arrive, lowest first
+0:20.7  light 2 gets out: its voice moves to its octave, further into the hall
+0:21.2  light 4 (E) is walled in
+0:39.2  light 0 gets out: its voice moves to its octave, further into the hall
+0:48.5  light 3 (the harmonic seventh, C) is cut off: its pitch falls as it fades
+0:57.4  light 1 gets out: its voice moves to its octave, further into the hall
+1:00.2  the night ends; 1:02.2 the wall closes the field
+1:05.5  night 4: light 0 arrives
+1:06.1  night 4: light 1 arrives
+1:06.7  night 4: light 2 arrives
+1:08.1  three are left: D, A, F, a minor chord

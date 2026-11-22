@@ -1,0 +1,38 @@
+[default]
+locale = "en-gb" # British spelling, with -ize (Oxford): the -ize forms in use are listed below
+extend-ignore-re = [
+  "color-scheme", # HTML and CSS: the color-scheme meta tag and property, and prefers-color-scheme
+  "theme-color", # HTML: the theme-color meta tag
+  "[a-z-]*color:", # CSS: color and the properties named after it
+  "\\b[a-z]+_color\\b", # the web app manifest: background_color, theme_color
+  "text-align: center", # CSS
+  "overscroll-behavior", # CSS
+  "\\bCOLOR_[A-Z0-9_]+", # WebGL constants
+  "\\bEXT_color_buffer_[a-z_]+", # WebGL extensions
+  "\\bclearColor\\b", # WebGL
+  "\\bcolorSpaceConversion\\b", # createImageBitmap's option
+  "\\bcatalog:", # pnpm's catalog of shared versions
+]
+
+[default.extend-words]
+ax = "ax" # an x coordinate, of a point or an axis
+paeth = "paeth" # PNG's Paeth filter, named after Alan W. Paeth
+normalization = "normalization"
+normalize = "normalize"
+normalized = "normalized"
+synthesized = "synthesized"
+synthesizes = "synthesizes"
+
+# the -ise spellings of the same words, corrected to -ize
+normalisation = "normalization"
+normalise = "normalize"
+normalised = "normalized"
+synthesised = "synthesized"
+synthesises = "synthesizes"
+
+[files]
+extend-exclude = [
+  "LICENSE", # the licence's own text, as its authors wrote it
+  "pnpm-lock.yaml", # written by pnpm
+  "tools/markdown/uv.lock", # written by uv
+]

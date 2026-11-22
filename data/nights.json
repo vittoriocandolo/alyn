@@ -1,0 +1,7 @@
+[
+  { "night": 1, "gates": 4, "seeds": 1, "at": "centre", "length": 2, "reach": 1 },
+  { "night": 2, "gates": 4, "seeds": 1, "at": "inside", "length": 3, "reach": 1 },
+  { "night": 3, "gates": 3, "seeds": 1, "at": "inside", "length": 3, "reach": 2 },
+  { "night": 4, "gates": 3, "seeds": 2, "at": "inside", "length": 4, "reach": 2 },
+  { "night": 5, "gates": 3, "seeds": 2, "at": "edge", "length": 4, "reach": 3 }
+]

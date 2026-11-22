@@ -1,0 +1,24 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+test-results/
+.vitest/
+*.tsbuildinfo
+
+# Tool caches
+__pycache__/
+
+# OS and logs
+.DS_Store
+*.log
+
+# sound studies are rendered by tools/sound/study.ts, deterministically
+reference/sound/*.wav
+
+# before-and-after captures of the live build, made again by tools/look.ts
+reference/images/compare/
+
+# mutation testing (pnpm run mutate)
+.stryker-tmp/
+reports/

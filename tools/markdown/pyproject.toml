@@ -1,0 +1,10 @@
+# The Markdown formatter and its plugins, the same as the other repositories use: pinned by uv.lock, kept current by
+# Dependabot, run by `pnpm run markdown` (CONTRIBUTING.md).
+[project]
+name = "alyn-markdown"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["mdformat>=0.7.22", "mdformat-dollarmath>=0.0.5", "mdformat-frontmatter>=2.1", "mdformat-gfm>=1.0"]
+
+[tool.uv]
+package = false # tools only: nothing here is built or installed

@@ -1,0 +1,18 @@
+{
+  "field": { "width": 9, "height": 6 },
+  "lines": 12,
+  "lineCells": 8,
+  "lineSigma": 0.165,
+  "referenceCell": 108,
+  "fringe": { "atFocus": 1, "perHalfScreen": 3.4 },
+  "bloom": [
+    { "radius": 2, "weight": 0.3 },
+    { "radius": 9, "weight": 0.26 },
+    { "radius": 34, "weight": 0.42 }
+  ],
+  "rollOff": 1.55,
+  "lineSplit": 0.08,
+  "shadow": 0.5,
+  "streak": { "cut": 0.5, "weight": 0.18 },
+  "toe": 0.03
+}

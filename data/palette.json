@@ -1,0 +1,14 @@
+{
+  "red":       { "rgb": [1.0, 0.045, 0.085],  "means": "the network under the wall, still lit" },
+  "blue":      { "rgb": [0.1, 0.13, 0.95],    "means": "the same, colder: about one line in six" },
+  "hot":       { "rgb": [0.55, 0.36, 0.6],    "means": "added to red where the wall has only just come" },
+  "trace":     { "rgb": [0.95, 0.05, 0.28],   "means": "the wall's next two segments" },
+  "white":     { "rgb": [1.55, 1.5, 1.75],    "means": "a light: someone alive" },
+  "taken":     { "rgb": [1.45, 0.14, 0.82],   "means": "someone taken" },
+  "takenUnder":{ "rgb": [1.6, 0.75, 1.3],     "means": "a taken glyph seen through the paint" },
+  "gate":      { "rgb": [0.4, 0.55, 1.35],    "means": "the way out" },
+  "out":       { "rgb": [0.95, 1.0, 1.35],    "means": "a light that got out" },
+  "net":       { "rgb": [0.028, 0.003, 0.013],"means": "open ground, before the field's lift of 1.5" },
+  "trail":     { "rgb": [0.5, 0.4, 0.95],     "means": "afterimage and burn-in" },
+  "edge":      { "rgb": [0.3, 0.09, 0.5],     "means": "the field's edge" }
+}

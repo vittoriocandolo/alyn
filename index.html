@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      A phone: the whole screen, under the notch too, and never zoomed by a pinch or a double tap (docs/tech.md §9)
+    -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <title>ALYN</title>
+    <meta name="description" content="Five lights on a screen that is being painted black. A wordless game." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="ALYN" />
+    <meta property="og:description" content="Five lights on a screen that is being painted black. A wordless game." />
+    <meta property="og:url" content="https://velse.xyz/alyn/" />
+    <meta property="og:image" content="https://velse.xyz/alyn/preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A field of red and blue lines of light, mostly painted over in black; white marks of light still inside."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://velse.xyz/alyn/" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #000;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        color: #999;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh; /* a phone's browser bars come and go: the screen is what is left */
+        outline: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      /* For screen readers only (docs/tech.md §9). */
+      .unseen {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      /* The one line a browser without WebGL2 is given. */
+      .plain {
+        margin: 40vh 2rem 0;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="screen" tabindex="0" aria-label="ALYN"></canvas>
+    <p class="unseen">ALYN is a game of light and sound with no text. It cannot be played with a screen reader.</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

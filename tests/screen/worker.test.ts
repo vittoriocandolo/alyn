@@ -1,0 +1,50 @@
+// Copyright (C) 2026 Vittorio Candolo
+// SPDX-License-Identifier: GPL-3.0-or-later
+// docs/tech.md §6.3: the paint worker keeps a night's paint for the strokes still to come. A title painted after the
+// field (a screen made anew parks its title once the field is back) leaves the field's paint kept, and a stroke asked
+// for on paint that was never kept is an error, not silence.
+import { beforeAll, expect, test } from "vite-plus/test";
+import night3 from "../../reference/fixtures/night-3-in-progress.json" with { type: "json" };
+import { asNight } from "../../src/core/shape.ts";
+import type { PaintDone, PaintJob } from "../../src/screen/paint.worker.ts";
+
+const answers: PaintDone[] = [];
+let handle: (job: PaintJob) => void = () => {};
+
+beforeAll(async () => {
+  // the worker's globals, as a worker has them: it listens for jobs and posts its answers
+  Object.assign(globalThis, {
+    addEventListener: (_: string, listener: (event: { data: PaintJob }) => void) => {
+      handle = (job) => {
+        listener({ data: job });
+      };
+    },
+    postMessage: (done: PaintDone) => answers.push(done),
+  });
+  await import("../../src/screen/paint.worker.ts");
+});
+
+const place = { w: 240, h: 150, ox: 39, oy: 39, cell: 12 };
+const night = asNight(night3);
+const segment = night.events.find((e) => e.t === "segment");
+
+test("a title painted after the field leaves the field's paint kept for its strokes", () => {
+  if (segment === undefined) throw new Error("the fixture has no segment");
+  handle({ id: 1, kind: "night", night, seed: 3, ...place });
+  handle({ id: 2, kind: "title", ...place });
+  handle({ id: 3, kind: "lay", events: [segment] });
+  expect(answers.filter((a) => a.id === 3).map((a) => a.kind)).toEqual(["lay"]);
+});
+
+test("strokes asked for on paint never kept are an error", () => {
+  if (segment === undefined) throw new Error("the fixture has no segment");
+  expect(() => {
+    handle({ id: 4, kind: "lay", events: [segment], layer: 1 });
+  }).toThrow("no night's paint is kept as layer 1");
+  expect(() => {
+    handle({ id: 5, kind: "seal", layer: 1 });
+  }).toThrow("no night's paint is kept as layer 1");
+  expect(() => {
+    handle({ id: 6, kind: "lay", events: [] });
+  }).toThrow("nothing in them to lay");
+});
