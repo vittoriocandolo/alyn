@@ -22,20 +22,21 @@
     "verify": "vp check && pnpm run markdown --check && vp test --project node --project 'browser (chromium)' --coverage && vp test --project 'browser (firefox)' --project 'browser (webkit)' && vp build && node tools/size.ts && node tools/reference/check.ts 200",
     "golden": "node tools/reference/render.ts golden",
     "coverage": "vp test --project node --project 'browser (chromium)' --coverage",
-    "mutate": "NODE_OPTIONS=--max-old-space-size=3072 stryker run"
+    "mutate": "NODE_OPTIONS=--max-old-space-size=3072 stryker run",
+    "toolchain": "node tools/toolchain.ts"
   },
   "devDependencies": {
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^26.6.6",
-    "@vitest/browser-playwright": "5.1.0",
-    "@vitest/coverage-v8": "5.1.0",
+    "@vitest/browser-playwright": "5.1.1",
+    "@vitest/coverage-v8": "5.1.1",
     "fast-check": "^4.11.0",
     "playwright": "1.65.1",
     "typescript": "~7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "5.1.0"
+    "vitest": "5.1.1"
   },
   "engines": {
     "node": ">=26.13.0"

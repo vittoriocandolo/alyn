@@ -12,7 +12,9 @@ updates:
       dependencies:
         patterns: ["*"]
     ignore:
-      # vite-plus bundles Vitest, and Vitest's packages must match it exactly: they move when vite-plus does
+      # vite-plus pins its Vite core and its Vitest exactly: all move as one, by `pnpm run toolchain`
+      - dependency-name: vite-plus
+      - dependency-name: vite
       - dependency-name: vitest
       - dependency-name: "@vitest/*"
   - package-ecosystem: uv

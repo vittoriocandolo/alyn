@@ -28,6 +28,8 @@ installed.
 `pnpm run mutate` runs the mutation tests (StrykerJS) over the rules, the director and the store: about ten minutes. CI
 runs them weekly, and they fail if the score falls below the break threshold in `stryker.config.json`.
 
+`pnpm run toolchain` moves vite-plus and the Vite and Vitest it pins, which Dependabot leaves alone.
+
 ## Where the numbers live
 
 `data/` holds the numbers of the nights, the glyphs, the palette, the display and the sound. The game, the tools and the
