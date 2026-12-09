@@ -8,6 +8,10 @@ overrides:
   # Stryker's minimatch 10 has a denial-of-service advisory (GHSA-g3hv-75wg-m249); Stryker uses only match, negate and
   # hasMagic, which 11 keeps.
   minimatch@<11.0.1: ^11.0.1
+  # Stryker's execa allows any cross-spawn 7; 7.1.1 fixes its command injection advisories, which are Windows' only.
+  cross-spawn@<7.1.1: ^7.1.1
+  # Vitest's browser server allows any ws 8; 8.23.0 fixes its denial-of-service advisory.
+  ws@<8.23.0: ^8.23.0
 peerDependencyRules:
   allowAny:
     - vite
