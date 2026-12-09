@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Vittorio Candolo
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Moves the toolchain as one: `pnpm run toolchain`. vite-plus pins its Vite core and its Vitest exactly, so they move
-// with it: vite-plus to its newest release at least a week old, as Dependabot waits, and the catalog's Vite, `vitest`
+// with it: vite-plus to its newest release at least a week old, as Dependabot waits, and the catalogue's Vite, `vitest`
 // and every `@vitest/*` to what that release pins. Dependabot leaves them all alone.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
