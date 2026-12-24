@@ -89,8 +89,8 @@ test.each(["walled", "cut"] as const)(
   60_000,
 );
 
-/** The engine, offline, its mix taken before its limit. */
-function engine(ctx: OfflineAudioContext): Sound {
+/** The engine, offline, its mix taken before its limit; `away`: started while the view is along the record. */
+function engine(ctx: OfflineAudioContext, away = false): Sound {
   const sound = new Sound(
     false,
     () => {},
@@ -98,6 +98,7 @@ function engine(ctx: OfflineAudioContext): Sound {
     (master) => master.connect(ctx.destination),
     () => ctx.currentTime,
   );
+  if (away) sound.aside(true);
   sound.press();
   return sound;
 }
@@ -140,6 +141,17 @@ test("a stroke goes over the music: it drops out as the brush passes, and comes 
     quietest = Math.min(quietest, loudness(out, t, t + 0.05) - loudness(out, 6, 8));
   expect(quietest, `${quietest.toFixed(1)} dB`).toBeLessThan(-8);
   expect(Math.abs(loudness(out, 10, 12) - loudness(out, 6, 8))).toBeLessThan(4);
+}, 60_000);
+
+test("sound switched on while the view is along the record starts as quiet as it is there", async () => {
+  const [field = 0, along = 0] = await Promise.all(
+    [false, true].map(async (away) => {
+      const ctx = new OfflineAudioContext(2, RATE * 6, RATE);
+      engine(ctx, away).begin(run(true), true);
+      return loudness(await ctx.startRendering(), 3, 6);
+    }),
+  );
+  expect(along - field).toBeCloseTo(-S.events.aside, 1);
 }, 60_000);
 
 test("a whole night never goes above −1 dB before the limit", async () => {
