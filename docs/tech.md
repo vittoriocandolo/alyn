@@ -592,5 +592,5 @@ The fixtures are frozen, and the reference renderer reads them only.
 - **Browsers** (`tools/e2e.ts`, against the build, in any of Chromium, Firefox and WebKit): a whole run by pointer; a
   whole run by keyboard; a reload in mid-night that resumes; the pass and the record; a resize in mid-night; a lost and
   restored WebGL context; an error that stops the game in sight. Not part of `pnpm run verify` (in software drawing a
-  whole run takes minutes): CI runs them in Chromium on every push, and by hand
+  whole run takes minutes): CI runs them in Chromium on every pull request, and by hand
   `pnpm exec vp build && node tools/e2e.ts chromium firefox webkit` runs them in all three.
