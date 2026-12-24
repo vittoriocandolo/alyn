@@ -47,6 +47,8 @@ export class Sound {
   private readonly dice = new Dice(22222);
   private cover = 0;
   private closed = false;
+  /** The view is away from the field, along the record. */
+  private away = false;
   /** Where the bass and the glints have been scheduled to, on the audio clock. */
   private glintAt = 0;
   private bassAt = 0;
@@ -158,6 +160,7 @@ export class Sound {
     const fewer = ctx.createGain(),
       duck = ctx.createGain(),
       aside = ctx.createGain();
+    aside.gain.value = this.level();
     duck.connect(fewer).connect(aside).connect(master);
     const tape = tapeOf(ctx, n, now, duck);
     const hallIn = hallOf(ctx, n, tape.input);
@@ -294,9 +297,15 @@ export class Sound {
 
   /** The view is away from the field, along the record, or back at it: the score is 6 dB quieter while it is away. */
   aside(away: boolean): void {
+    this.away = away;
     const e = this.engine;
     if (e === null) return;
-    e.aside.gain.setTargetAtTime(away ? gain(-S.events.aside) : 1, e.ctx.currentTime, tc(0.6));
+    e.aside.gain.setTargetAtTime(this.level(), e.ctx.currentTime, tc(0.6));
+  }
+
+  /** The score's level for where the view is. */
+  private level(): number {
+    return this.away ? gain(-S.events.aside) : 1;
   }
 
   /** The end of a run: the survivors swell together and the bass glides back to D. */
