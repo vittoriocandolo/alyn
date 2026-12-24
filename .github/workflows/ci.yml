@@ -1,4 +1,4 @@
-# Every push and every pull request: everything `pnpm run verify` runs (the check, the tests in Chromium, Firefox and
+# Every pull request and push to main: everything `pnpm run verify` runs (the check, the tests in Chromium, Firefox and
 # WebKit with their coverage held, the build, the size budget, the paint's readability), the browser tests that play
 # whole runs (tools/e2e.ts), and an audit of these workflows. A push to main is then built again, without any cache,
 # and published to GitHub Pages, only once all three have passed. With the account's GitHub Pages site on a custom
@@ -8,6 +8,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
