@@ -28,7 +28,7 @@ export function program(gl: GL, fragment: string): Program {
   gl.attachShader(made, compile(gl.FRAGMENT_SHADER, fragment));
   gl.linkProgram(made);
   if (gl.getProgramParameter(made, gl.LINK_STATUS) !== true)
-    throw new Error(gl.getProgramInfoLog(made) || "A program did not link"); // as above
+    throw new Error(gl.getProgramInfoLog(made) || "a program did not link"); // as above
   const found = new Map<string, WebGLUniformLocation | null>();
   return {
     program: made,

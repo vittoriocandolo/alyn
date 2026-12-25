@@ -28,5 +28,5 @@ test("a shader that does not compile says why, or that it did not compile when i
 
 test("a program that does not link says why, or that it did not link when its log is empty", () => {
   expect(() => program(failing(true, false, "link failed"), "")).toThrow("link failed");
-  expect(() => program(failing(true, false, ""), "")).toThrow("A program did not link");
+  expect(() => program(failing(true, false, ""), "")).toThrow("a program did not link");
 });
