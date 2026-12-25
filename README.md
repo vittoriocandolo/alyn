@@ -81,8 +81,7 @@ change.
 
 ## Licence
 
-ALYN is free software: you can share it and change it under the terms of the GNU General Public License, version 3 or
-(at your option) any later version. See [`LICENSE`](LICENSE). Everything in this repository is covered, the pictures
-among them.
+ALYN is free software, under the [GNU General Public License](LICENSE), version 3 or later. Everything in this
+repository is covered, the pictures among them.
 
 The name is not part of the licence: a changed version is published under a name of its own.
