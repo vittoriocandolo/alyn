@@ -311,7 +311,7 @@ export class App {
     const swap = App.now();
     this.cue([{ at: swap, dur: TIME.travel, lock: true, kind: "lock" }]);
     this.screen.pass(TIME.travel);
-    this.screen.enter(run.night, [], run.night, [], swap, false);
+    this.screen.bring(swap);
     this.where = "night";
   }
 

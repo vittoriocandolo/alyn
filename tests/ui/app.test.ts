@@ -183,7 +183,7 @@ describe("the app", () => {
     await app.begin();
     app.press(1, { x: 0, y: 0 });
     await later(app, 0.1);
-    expect(screen.calls).toEqual(expect.arrayContaining(["prepare night", "pass", "enter"]));
+    expect(screen.calls).toEqual(expect.arrayContaining(["prepare night", "pass", "bring"]));
     expect(saved()).toEqual(run);
   });
 

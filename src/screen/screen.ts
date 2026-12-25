@@ -338,7 +338,10 @@ export class Screen implements Studio {
     return this.parked !== null && this.along.short;
   }
 
-  /** The prepared scene, one with no field (the end of a run), comes on at `at`: its lines switch on one by one. */
+  /**
+   * The prepared scene comes on at `at` as it is, with nothing to play: the end of a run, or a night left and come back
+   * to. Its lines switch on one by one.
+   */
   bring(at: number): void {
     if (this.next) this.next.at = at;
   }
