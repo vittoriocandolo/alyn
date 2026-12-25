@@ -32,7 +32,7 @@ export class Voice {
   constructor(ctx: BaseAudioContext, noises: Noises, dry: AudioNode, hall: AudioNode, light: number, phase: number) {
     this.light = light;
     const note = NOTES[light];
-    if (note === undefined) throw new Error(`There is no light ${light}: glyphs.json has five`);
+    if (note === undefined) throw new Error(`there is no light ${light}: glyphs.json has five`);
     this.hz = note.hz;
     const now = ctx.currentTime;
     const tone = toneOf(ctx, this.hz);

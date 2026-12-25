@@ -20,7 +20,7 @@ export function program(gl: GL, fragment: string): Program {
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true)
-      throw new Error(gl.getShaderInfoLog(shader) || "A shader did not compile"); // an empty log says nothing
+      throw new Error(gl.getShaderInfoLog(shader) || "a shader did not compile"); // an empty log says nothing
     return shader;
   };
   const made = gl.createProgram();
