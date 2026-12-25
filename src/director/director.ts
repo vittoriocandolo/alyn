@@ -83,63 +83,63 @@ export function schedule(events: readonly Event[], now: number): Cue[] {
 
 /** The cues of a turn, laid down event by event. */
 class Timeline {
-  private readonly now: number;
-  private readonly list: Cue[] = [];
+  readonly #now: number;
+  readonly #list: Cue[] = [];
   /** Where the next thing happens. */
-  private t: number;
+  #t: number;
   /** When the current wall move's brush ends; what happens "after the segment" happens then. */
-  private after: number;
+  #after: number;
   /** Until when the player is kept waiting. */
-  private lockUntil: number;
-  private brush: { at: number; dur: number; segment: Segment } | null = null;
+  #lockUntil: number;
+  #brush: { at: number; dur: number; segment: Segment } | null = null;
   /** How many have arrived on the field so far, while a night is set up. */
-  private arrived = 0;
+  #arrived = 0;
 
   constructor(now: number) {
-    this.now = this.t = this.after = this.lockUntil = now;
+    this.#now = this.#t = this.#after = this.#lockUntil = now;
   }
 
   /** Every cue, in order, with the lock over the whole of them. */
   cues(): Cue[] {
-    const now = this.now;
-    this.list.push({ at: now, dur: Math.max(0, this.lockUntil - now), lock: true, kind: "lock" });
-    return this.list.sort((a, b) => a.at - b.at);
+    const now = this.#now;
+    this.#list.push({ at: now, dur: Math.max(0, this.#lockUntil - now), lock: true, kind: "lock" });
+    return this.#list.sort((a, b) => a.at - b.at);
   }
 
   add(e: Event, i: number): void {
     switch (e.t) {
       case "arrive":
-        return this.arrive(e, i);
+        return this.#arrive(e, i);
       case "seed":
-        return this.seed(e, i);
+        return this.#seed(e, i);
       case "trace":
-        return this.trace(e, i);
+        return this.#trace(e, i);
       case "slide":
-        return this.slide(e, i);
+        return this.#slide(e, i);
       case "wait":
-        return this.commit(this.t, i);
+        return this.#commit(this.#t, i);
       case "pass":
-        return this.pass(i);
+        return this.#pass(i);
       case "segment":
-        return this.segment(e, i);
+        return this.#segment(e, i);
       case "taken":
-        return this.taken(e, i);
+        return this.#taken(e, i);
       case "closed":
       case "run-end":
-        return this.commit(this.after, i);
+        return this.#commit(this.#after, i);
       case "night-end":
-        return this.nightEnd(i);
+        return this.#nightEnd(i);
     }
   }
 
   /** Event `i` is in the picture from `at`. */
-  private commit(at: number, ...events: number[]): void {
-    this.list.push({ at, dur: 0, lock: false, kind: "commit", events });
+  #commit(at: number, ...events: number[]): void {
+    this.#list.push({ at, dur: 0, lock: false, kind: "commit", events });
   }
 
-  private arrive(e: Extract<Event, { t: "arrive" }>, i: number): void {
-    const at = this.t + this.arrived++ * TIME.arrive;
-    this.list.push({
+  #arrive(e: Extract<Event, { t: "arrive" }>, i: number): void {
+    const at = this.#t + this.#arrived++ * TIME.arrive;
+    this.#list.push({
       at,
       dur: 2 * TIME.arrive,
       lock: true,
@@ -148,37 +148,37 @@ class Timeline {
       light: e.light,
       cell: e.cell,
     });
-    this.commit(at + 2 * TIME.arrive, i);
-    this.lockUntil = Math.max(this.lockUntil, at + 2 * TIME.arrive);
+    this.#commit(at + 2 * TIME.arrive, i);
+    this.#lockUntil = Math.max(this.#lockUntil, at + 2 * TIME.arrive);
   }
 
-  private seed(e: Extract<Event, { t: "seed" }>, i: number): void {
-    const at = Math.max(this.t, this.lockUntil) + (this.arrived > 0 ? TIME.seedGap : 0);
+  #seed(e: Extract<Event, { t: "seed" }>, i: number): void {
+    const at = Math.max(this.#t, this.#lockUntil) + (this.#arrived > 0 ? TIME.seedGap : 0);
     const segment: Segment = { cells: [e.cell], dir: 3 };
-    this.commit(at, i);
-    this.list.push({ at, dur: TIME.seed, lock: true, kind: "brush", e: i, segment, seed: true });
-    this.t = this.after = this.lockUntil = at + TIME.seed;
-    this.arrived = 0;
+    this.#commit(at, i);
+    this.#list.push({ at, dur: TIME.seed, lock: true, kind: "brush", e: i, segment, seed: true });
+    this.#t = this.#after = this.#lockUntil = at + TIME.seed;
+    this.#arrived = 0;
   }
 
   /**
    * A trace made when a night is set up flickers in after the one before it; one made by the wall's move appears as its
    * brush ends, while the old second fills in to become the first.
    */
-  private trace(e: Extract<Event, { t: "trace" }>, i: number): void {
-    const setUp = this.brush === null;
-    const at = setUp ? this.t : this.after;
-    this.commit(at, i);
-    this.list.push({ at, dur: TIME.trace, lock: true, kind: "trace", e: i, segment: e.segment });
-    if (setUp) this.t += TIME.trace;
-    this.lockUntil = Math.max(this.lockUntil, at + (setUp ? TIME.trace : TIME.unlock));
+  #trace(e: Extract<Event, { t: "trace" }>, i: number): void {
+    const setUp = this.#brush === null;
+    const at = setUp ? this.#t : this.#after;
+    this.#commit(at, i);
+    this.#list.push({ at, dur: TIME.trace, lock: true, kind: "trace", e: i, segment: e.segment });
+    if (setUp) this.#t += TIME.trace;
+    this.#lockUntil = Math.max(this.#lockUntil, at + (setUp ? TIME.trace : TIME.unlock));
   }
 
-  private slide(e: Extract<Event, { t: "slide" }>, i: number): void {
-    const t = this.t;
+  #slide(e: Extract<Event, { t: "slide" }>, i: number): void {
+    const t = this.#t;
     const cells = apart(e.from, e.to) + (e.out ? 1 : 0);
     const dur = Math.max(TIME.slide, TIME.cell * cells);
-    this.list.push({
+    this.#list.push({
       at: t,
       dur,
       lock: true,
@@ -191,7 +191,7 @@ class Timeline {
       out: e.out,
       cells,
     });
-    this.list.push({
+    this.#list.push({
       at: t + dur,
       dur: TIME.stop,
       lock: true,
@@ -202,27 +202,27 @@ class Timeline {
       stop: e.stop ?? "edge",
       ...(e.against === undefined ? {} : { against: e.against }),
     });
-    this.commit(t + dur + TIME.stop, i);
-    this.t += dur + TIME.stop + TIME.pause;
-    this.lockUntil = this.after = this.t;
+    this.#commit(t + dur + TIME.stop, i);
+    this.#t += dur + TIME.stop + TIME.pause;
+    this.#lockUntil = this.#after = this.#t;
   }
 
-  private pass(i: number): void {
-    this.list.push({ at: this.t, dur: TIME.pass, lock: true, kind: "pass", e: i });
-    this.commit(this.t, i);
-    this.t += TIME.pass;
-    this.lockUntil = this.after = this.t;
+  #pass(i: number): void {
+    this.#list.push({ at: this.#t, dur: TIME.pass, lock: true, kind: "pass", e: i });
+    this.#commit(this.#t, i);
+    this.#t += TIME.pass;
+    this.#lockUntil = this.#after = this.#t;
   }
 
   /** The wall's move: the lines flare, then the brush lays the segment. */
-  private segment(e: Extract<Event, { t: "segment" }>, i: number): void {
-    const t = this.t;
+  #segment(e: Extract<Event, { t: "segment" }>, i: number): void {
+    const t = this.#t;
     const dur = brushLength(e.segment.cells.length);
-    this.list.push({ at: t, dur: TIME.flare, lock: true, kind: "flare", e: i, segment: e.segment });
-    this.commit(t, i);
+    this.#list.push({ at: t, dur: TIME.flare, lock: true, kind: "flare", e: i, segment: e.segment });
+    this.#commit(t, i);
     const brush = { at: t + TIME.flare, dur, segment: e.segment };
-    this.brush = brush;
-    this.list.push({
+    this.#brush = brush;
+    this.#list.push({
       at: brush.at,
       dur,
       lock: true,
@@ -231,17 +231,17 @@ class Timeline {
       segment: e.segment,
       seed: false,
     });
-    this.t = this.after = brush.at + dur;
-    this.lockUntil = this.after + TIME.unlock;
+    this.#t = this.#after = brush.at + dur;
+    this.#lockUntil = this.#after + TIME.unlock;
   }
 
   /** Walled in as the brush's front reaches the light; or cut off, draining once the move is over. */
-  private taken(e: Extract<Event, { t: "taken" }>, i: number): void {
-    const brush = this.brush;
+  #taken(e: Extract<Event, { t: "taken" }>, i: number): void {
+    const brush = this.#brush;
     if (e.how === "walled" && brush !== null) {
       const k = Math.max(0, brush.segment.cells.indexOf(e.cell));
       const at = brush.at + (brush.dur * (k + 0.5)) / brush.segment.cells.length;
-      this.list.push({
+      this.#list.push({
         at,
         dur: TIME.flash + TIME.show,
         lock: false,
@@ -250,10 +250,10 @@ class Timeline {
         light: e.light,
         cell: e.cell,
       });
-      this.commit(this.after, i);
+      this.#commit(this.#after, i);
     } else {
-      this.list.push({
-        at: this.after,
+      this.#list.push({
+        at: this.#after,
         dur: TIME.drain,
         lock: false,
         kind: "cut",
@@ -261,14 +261,14 @@ class Timeline {
         light: e.light,
         cell: e.cell,
       });
-      this.commit(this.after + TIME.drain, i);
+      this.#commit(this.#after + TIME.drain, i);
     }
   }
 
-  private nightEnd(i: number): void {
-    this.commit(this.after, i);
-    this.list.push({ at: this.after, dur: TIME.hold, lock: true, kind: "hold", e: i });
-    this.lockUntil = Math.max(this.lockUntil, this.after + TIME.hold);
+  #nightEnd(i: number): void {
+    this.#commit(this.#after, i);
+    this.#list.push({ at: this.#after, dur: TIME.hold, lock: true, kind: "hold", e: i });
+    this.#lockUntil = Math.max(this.#lockUntil, this.#after + TIME.hold);
   }
 }
 

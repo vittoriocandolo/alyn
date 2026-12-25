@@ -331,25 +331,27 @@ export function paintWall(
  */
 export class WallLayer {
   readonly paint: Paint;
-  private readonly ox: number;
-  private readonly oy: number;
-  private readonly cell: number;
-  private readonly seed: number;
+  readonly #ox: number;
+  readonly #oy: number;
+  readonly #cell: number;
+  readonly #seed: number;
   /** The cells that are wall so far, and how many segments have been laid. */
-  private readonly wall = new Uint8Array(W * H);
-  private k = 0;
+  readonly #wall = new Uint8Array(W * H);
+  #k = 0;
 
   constructor(paint: Paint, ox: number, oy: number, cell: number, seed: number) {
     this.paint = paint;
-    this.ox = ox;
-    this.oy = oy;
-    this.cell = cell;
-    this.seed = seed;
+    this.#ox = ox;
+    this.#oy = oy;
+    this.#cell = cell;
+    this.#seed = seed;
   }
 
   /** The field, in pixels: left, top, right, bottom. */
   get field(): Box {
-    const { ox, oy, cell } = this;
+    const ox = this.#ox,
+      oy = this.#oy,
+      cell = this.#cell;
     return [Math.round(ox), Math.round(oy), Math.round(ox + W * cell), Math.round(oy + H * cell)];
   }
 
@@ -358,7 +360,11 @@ export class WallLayer {
    * title's wall is laid. The stroke of row r is laid on turn SEALED + r, so the shader can lay them one after another.
    */
   seal(): void {
-    const { paint, ox, oy, cell, seed } = this;
+    const paint = this.paint,
+      ox = this.#ox,
+      oy = this.#oy,
+      cell = this.#cell,
+      seed = this.#seed;
     paint.clip = [ox, oy, ox + W * cell, oy + H * cell];
     for (let r = 0; r < H; r++) {
       const flip = r % 2 === 1,
@@ -391,7 +397,9 @@ export class WallLayer {
     if (cells === null) return null;
     const xs = cells.map((c) => c % W),
       ys = cells.map((c) => (c / W) | 0);
-    const { ox, oy, cell } = this;
+    const ox = this.#ox,
+      oy = this.#oy,
+      cell = this.#cell;
     return [
       Math.round(ox + Math.max(0, Math.min(...xs) - 1) * cell),
       Math.round(oy + Math.max(0, Math.min(...ys) - 1) * cell),
@@ -406,30 +414,33 @@ export class WallLayer {
    */
   lay(e: Event, segments?: number, front?: number): void {
     const paint = this.paint;
-    paint.clip = [this.ox, this.oy, this.ox + W * this.cell, this.oy + H * this.cell];
-    if (e.t === "seed") this.laySeed(e.cell);
-    if (e.t === "segment") this.laySegment(e.segment, segments, front);
-    if (e.t === "taken" && e.how === "walled") this.thinOver(e.light, e.cell);
+    paint.clip = [this.#ox, this.#oy, this.#ox + W * this.#cell, this.#oy + H * this.#cell];
+    if (e.t === "seed") this.#laySeed(e.cell);
+    if (e.t === "segment") this.#laySegment(e.segment, segments, front);
+    if (e.t === "taken" && e.how === "walled") this.#thinOver(e.light, e.cell);
     paint.clip = [0, 0, paint.w, paint.h];
   }
 
   /** The middle of a cell, in pixels. */
-  private X(c: number): number {
-    return cellCentre(c, this.ox, this.oy, this.cell).x;
+  #X(c: number): number {
+    return cellCentre(c, this.#ox, this.#oy, this.#cell).x;
   }
-  private Y(c: number): number {
-    return cellCentre(c, this.ox, this.oy, this.cell).y;
+  #Y(c: number): number {
+    return cellCentre(c, this.#ox, this.#oy, this.#cell).y;
   }
 
   /** A seed: one short stroke over its cell. */
-  private laySeed(at: Cell): void {
-    const { paint, cell, seed, wall } = this;
+  #laySeed(at: Cell): void {
+    const paint = this.paint,
+      cell = this.#cell,
+      seed = this.#seed,
+      wall = this.#wall;
     const sd = seed + 50 + at,
       d: Dir = hash(at, 1, sd) < 0.5 ? 3 : 1,
       [bx, by] = DIRS[d];
     band(paint, {
-      x: this.X(at) - bx * cell * 0.47,
-      y: this.Y(at) - by * cell * 0.47,
+      x: this.#X(at) - bx * cell * 0.47,
+      y: this.#Y(at) - by * cell * 0.47,
       d,
       L: cell * 0.94,
       hw: cell * 0.45,
@@ -442,10 +453,13 @@ export class WallLayer {
   }
 
   /** A segment: one stroke along its cells, and fresher the later it comes in the night. */
-  private laySegment(segment: Segment, segments?: number, front?: number): void {
-    const { paint, cell, seed, wall } = this;
+  #laySegment(segment: Segment, segments?: number, front?: number): void {
+    const paint = this.paint,
+      cell = this.#cell,
+      seed = this.#seed,
+      wall = this.#wall;
     const cells = segment.cells;
-    const k = this.k++,
+    const k = this.#k++,
       total = segments ?? k + 1,
       age = total - 1 - k,
       sd = seed + 1000 + k * 37;
@@ -461,8 +475,8 @@ export class WallLayer {
     const backed = px0 >= 0 && py0 >= 0 && px0 < W && py0 < H && wall[py0 * W + px0];
     const lead = cell * (backed ? 0.7 + 0.12 * hash(k, 1, sd) : 0.5);
     const stroke: Stroke = {
-      x: this.X(first) - dx * lead,
-      y: this.Y(first) - dy * lead,
+      x: this.#X(first) - dx * lead,
+      y: this.#Y(first) - dy * lead,
       d: segment.dir,
       hw: cell * (0.5 - 0.045 - 0.03 * hash(k, 2, sd)),
       seed: sd,
@@ -481,10 +495,13 @@ export class WallLayer {
   }
 
   /** Where someone lies under the wall the paint is thin, and their light shows through it. */
-  private thinOver(light: number, at: Cell): void {
-    const { paint, ox, cell, seed } = this;
-    const cx = this.X(at),
-      cy = this.Y(at);
+  #thinOver(light: number, at: Cell): void {
+    const paint = this.paint,
+      ox = this.#ox,
+      cell = this.#cell,
+      seed = this.#seed;
+    const cx = this.#X(at),
+      cy = this.#Y(at);
     for (const [mx, my, deg, len, wid] of MARKS[light] ?? []) {
       const a = (deg * Math.PI) / 180,
         ca = Math.cos(a),

@@ -18,17 +18,17 @@ export class Along {
   runs: readonly Earlier[] = [];
   /** The next scene comes on by the pass, over this many seconds, rather than by a change in place. */
   passing = 0;
-  private w = 1;
-  private h = 1;
+  #w = 1;
+  #h = 1;
 
   size(w: number, h: number): void {
-    this.w = w;
-    this.h = h;
+    this.#w = w;
+    this.#h = h;
   }
 
   /** The record laid out on this screen. */
   get layout(): ReturnType<typeof record> {
-    return record(this.w, this.h, this.runs.length);
+    return record(this.#w, this.#h, this.runs.length);
   }
 
   /** Where this run's screen stands along the record. */
