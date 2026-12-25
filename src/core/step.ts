@@ -3,7 +3,7 @@
 // Every change to a run goes through `step` (docs/tech.md §3.2–3.3), which returns the new run and what happened. An
 // action that is not allowed returns the same run and no events.
 import nights from "../../data/nights.json" with { type: "json" };
-import { H, W, apart, boardOf, cell, cutOff, legal, makeTrace, reach, slide, wallText } from "./field.ts";
+import { H, W, apart, boardOf, cell, cutOff, makeTrace, reach, slide, wallText } from "./field.ts";
 import type { Board } from "./field.ts";
 import { Stream, streams } from "./rng.ts";
 import type { Action, Cell, Event, Gate, Light, Night, Run } from "./types.ts";
@@ -17,8 +17,6 @@ const rule = (n: number): NightRule => {
 
 /** A night's random draws give up after this many tries at one step of setting it up (docs/tech.md §3.7). */
 const TRIES = 400;
-/** A turn that passes by itself can never repeat more than the field has cells. */
-const MOST_PASSES = W * H;
 
 /** How many times setup goes back to step 1 before the night's table is held to be one that cannot be placed. */
 const ATTEMPTS = 1000;
@@ -186,24 +184,17 @@ function endNight(board: Board): { events: Event[]; phase: Run["phase"] } {
   return { events, phase: "between" };
 }
 
-const onField = (board: Board): boolean => board.lights.some((l) => l.fate === "field");
-
-/** The wall moves; the night ends if nobody is left on the field; a turn in which nothing can move passes by itself. */
+/** The wall moves, and the night ends if nobody is left on the field. */
 function afterMove(board: Board, wall: Stream): { events: Event[]; phase: Run["phase"] } {
   const events = wallMove(board, wall);
-  for (let k = 0; ; k++) {
-    if (!onField(board)) {
-      const end = endNight(board);
-      return { events: [...events, ...end.events], phase: end.phase };
-    }
-    if (legal(board).length > 0 || k >= MOST_PASSES) return { events, phase: "night" };
-    events.push({ t: "pass" }, ...wallMove(board, wall));
-  }
+  if (board.lights.some((l) => l.fate === "field")) return { events, phase: "night" };
+  const end = endNight(board);
+  return { events: [...events, ...end.events], phase: end.phase };
 }
 
 /**
- * Night `n` of the run with this seed, set up with these lights (docs/tech.md §3.7), and its first passes if nothing
- * can move at its start (rule 4, once): the night, its streams as they stand, and the events that made it.
+ * Night `n` of the run with this seed, set up with these lights (docs/tech.md §3.7): the night, its streams as they
+ * stand, and the events that made it.
  */
 function openNight(
   seed: string,
@@ -213,12 +204,8 @@ function openNight(
   const rng = streams(seed, n);
   const boardRng = new Stream(rng.board),
     wall = new Stream(rng.wall);
-  const set = setUp(n, starters, { board: boardRng, wall });
-  const board = boardOf(set.night);
-  const events = [...set.events];
-  for (let k = 0; legal(board).length === 0 && onField(board) && k < MOST_PASSES; k++)
-    events.push({ t: "pass" }, ...wallMove(board, wall));
-  return { night: freeze(board, events), rng: { board: boardRng.state, wall: wall.state }, events };
+  const { night, events } = setUp(n, starters, { board: boardRng, wall });
+  return { night, rng: { board: boardRng.state, wall: wall.state }, events };
 }
 
 export function newRun(seed: string): { run: Run; events: Event[] } {

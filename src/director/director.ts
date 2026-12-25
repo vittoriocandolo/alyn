@@ -19,7 +19,6 @@ export const TIME = {
   drain: 0.9,
   trace: 0.24,
   unlock: 0.12, // after the brush ends
-  pass: 1.2,
   hold: 2,
   arrive: 0.3,
   seed: 0.3,
@@ -60,7 +59,6 @@ export type CueKind =
   | { kind: "walled"; e: number; light: number; cell: Cell }
   | { kind: "cut"; e: number; light: number; cell: Cell }
   | { kind: "trace"; e: number; segment: Segment }
-  | { kind: "pass"; e: number }
   | { kind: "arrive"; e: number; light: number; cell: Cell }
   | { kind: "hold"; e: number }
   /** From `at`, these of the step's events are part of the picture. */
@@ -118,8 +116,6 @@ class Timeline {
         return this.#slide(e, i);
       case "wait":
         return this.#commit(this.#t, i);
-      case "pass":
-        return this.#pass(i);
       case "segment":
         return this.#segment(e, i);
       case "taken":
@@ -204,13 +200,6 @@ class Timeline {
     });
     this.#commit(t + dur + TIME.stop, i);
     this.#t += dur + TIME.stop + TIME.pause;
-    this.#lockUntil = this.#after = this.#t;
-  }
-
-  #pass(i: number): void {
-    this.#list.push({ at: this.#t, dur: TIME.pass, lock: true, kind: "pass", e: i });
-    this.#commit(this.#t, i);
-    this.#t += TIME.pass;
     this.#lockUntil = this.#after = this.#t;
   }
 

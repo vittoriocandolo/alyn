@@ -100,7 +100,6 @@ type Event =
       against?: number;
     }
   | { t: "wait" }
-  | { t: "pass" }
   | { t: "segment"; segment: Segment }
   | { t: "taken"; light: number; cell: Cell; how: "walled" | "cut" }
   | { t: "closed"; gate: Gate }
@@ -159,14 +158,17 @@ flick or wait, in phase "night":
   3  if no light is on the field: the night ends.                                      → night-end
        lights that are out gain a tick. phase becomes "between",
        or "over" if this was night 5 or nobody is out.                                 → run-end
-  4  otherwise, while no light can be flicked: emit pass and do step 2 and 3 again.    → pass
 
 next, in phase "between": set up the next night (§3.7) with the lights that are out.   → arrive, seed, trace, trace
 next, in phase "over":    the caller records the run and calls newRun.
 anything else:            refused.
 ```
 
-`newRun` sets up night 1 and applies rule 4 once, in case nothing can move.
+`newRun` sets up night 1.
+
+While a light is on the field, something can always be flicked. No light there is cut off: a night's one or two seeds
+stand too far apart to close anything in, and the wall's move takes whoever it cuts off. So each has an open path to an
+open gate, and the last light on that path can take its next step, or go out if it stands on the gate.
 
 ### 3.4 The flick
 
@@ -246,7 +248,7 @@ from its start, so a seed always sets up the same night.
 
 A finished run is kept as `{ seed, moves }`; who came through is read from its replay. `moves` is one character per
 action: a flick is `"a"` plus `light × 4 + dir` (`a` to `t`), a wait is `w`, a `next` is `.` (`n` would be light 3
-flicked down). Turns that passed by themselves are not actions and are not written; `replay` produces them again.
+flicked down).
 
 ______________________________________________________________________
 
@@ -288,7 +290,6 @@ schedule(events: Event[], now: number): Cue[]
 | -- | -- |
 | `slide` | slide (60 ms a cell, at least 140) · stop (80) · a gap of 40 |
 | `wait` | (the hold has already been shown) |
-| `pass` | a gap of 1200, during which the first trace brightens by itself |
 | `segment` | flare (120) · brush (280 + 70 for each cell beyond two) |
 | `taken`, walled | starts when the brush's front reaches the cell: flash (200) · show through (800) |
 | `taken`, cut | starts when the brush ends: drain (900) |
@@ -538,7 +539,7 @@ ______________________________________________________________________
     night's length.
 12. Reach: the drawn candidate nearest a light wins; ties go to the first drawn.
 13. Reach grows by one for each light taken in the run, in this night and in earlier ones.
-14. When nothing can be flicked the turn passes by itself, as many times as needed, and `pass` is emitted each time.
+14. While a light is on the field, something can be flicked: at the start of a night and after every move.
 15. The night ends when no light is on the field, after the wall's move.
 16. Traces left at the end of a night are never raised.
 17. Lights that were out start the next night with one more tick; taken lights do not start.
@@ -553,6 +554,7 @@ ______________________________________________________________________
 - there are always five lights, each in exactly one fate;
 - no light stands on wall, and no two lights share a cell;
 - the wall never shrinks, and a taken light never returns;
+- while a light is on the field, something can be flicked;
 - every night ends within 56 turns;
 - save, load and continue equals continue;
 - a record entry replays to the events that were played.

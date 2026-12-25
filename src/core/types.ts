@@ -33,7 +33,6 @@ export type Event =
       against?: number;
     }
   | { t: "wait" }
-  | { t: "pass" }
   | { t: "segment"; segment: Segment }
   | { t: "taken"; light: number; cell: Cell; how: "walled" | "cut" }
   | { t: "closed"; gate: Gate }

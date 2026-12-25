@@ -44,7 +44,6 @@ export function viewOf(before: Night, events: readonly Event[], shown: ReadonlyS
       case "run-end":
       case "closed":
       case "wait":
-      case "pass":
         break;
     }
   // ticks are gained as the night ends
