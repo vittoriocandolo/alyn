@@ -305,6 +305,25 @@ test("the end of a run: its frames grow from the column into a row, and give way
   expect(screen.place).toEqual(overLayout(W, H));
 });
 
+test("a turn played before its night has come on is played on it, not on the scene still there", async () => {
+  const [first, second] = [replay(LOST.seed, "").night, replay(LOST.seed, LOST.moves.slice(0, 1)).night];
+  const events = second.events.slice(first.events.length);
+  const played = async (waits: boolean): Promise<Session> => {
+    const s = session({ still: true });
+    await s.screen.show(over);
+    await s.screen.prepare({ kind: "night", night: first, seed: lost.seed, frames: [] });
+    s.screen.bring(s.time);
+    if (waits) await s.until(s.time + TIME.swap + 0.5);
+    const cues = schedule(events, s.time);
+    s.screen.play(first, events, second, cues);
+    await s.until(ends(cues) + 1);
+    return s;
+  };
+  const after = await (await played(true)).settled();
+  const early = await (await played(false)).settled();
+  expect(early.every((v, i) => v === after[i])).toBe(true);
+});
+
 test("turns that come faster than the paint can be laid end as turns that wait for it do, to the pixel", async () => {
   const played = async (waits: boolean): Promise<Session> => {
     const s = session({ still: true });

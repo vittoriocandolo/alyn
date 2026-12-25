@@ -362,11 +362,12 @@ export class Screen implements Studio {
   }
 
   /**
-   * Plays a turn: the night as it was (which is on the screen), the events `step` returned, the night they leave, and
-   * the director's cues for them.
+   * Plays a turn: the night as it was (which is on the screen, or still coming on), the events `step` returned, the
+   * night they leave, and the director's cues for them.
    */
   play(before: Night, events: Event[], after: Night, cues: Cue[]): void {
-    if (this.#stage) playOn(this, this.#stage, before, events, after, cues);
+    const stage = this.#next?.stage ?? this.#stage;
+    if (stage) playOn(this, stage, before, events, after, cues);
   }
 
   /** What the player's hand is doing: the lifted light, the ghost, a hold, a jolt. */
