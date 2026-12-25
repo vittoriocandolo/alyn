@@ -191,7 +191,7 @@ A flick that returns the light's own cell and not `out` is refused.
 
 - **Streams.** `mulberry32`, seeded by FNV-1a of `"{seed}/{night}/board"` and `"{seed}/{night}/wall"`. `int(n)` is
   `floor(random() × n)`.
-- **Run seed.** Eight characters from `crypto.getRandomValues`, made in `main.ts` and passed in.
+- **Run seed.** Eight characters from `crypto.getRandomValues`, made in `app.ts` (`freshSeed`).
 - **The first run's seed** is fixed. `tools/first-seed.ts` finds it once: the first of `first-0`, `first-1`, … whose
   night 1 has a light that can go out in one flick, has no light under the second trace, and on which the two-move
   planner takes all five out. It is written into `src/app.ts` as the constant `FIRST_SEED`, which `tests/ui/app.test.ts`
@@ -581,6 +581,9 @@ The fixtures are frozen, and the reference renderer reads them only.
 - **The crossing** (`crossing.browser.test.ts`). With flicker frozen, a finished field is closed from a known moment,
   and the screen drawn before, half way through and after the picture's move to the column: it must be lit between the
   column and the field half way, and gone from there, and in its frame, after.
+- **A session** (`session.browser.test.ts`). The screen at 320 × 200 through all it does, each step read from its
+  pixels: the title laid, the pass, a night played, closed and crossed from, the end of a run, the record looked along
+  and a night of it watched again, and the same with reduced motion.
 - **Readability.** `tools/reference/check.ts`, on 200 states: every wall cell at least 60% paint and 97 in 100 at least
   70%; no open cell more than 3% paint.
 
@@ -588,11 +591,14 @@ The fixtures are frozen, and the reference renderer reads them only.
 
 - **Sound** (`tests/sound`, three browsers): each voice, a glint, a stroke's pressure and the fall, at the levels the
   study gives them (within 1.5 dB); a taken voice's silence; a stroke's dropout; a whole fixture night through the
-  engine under −1 dB.
+  engine under −1 dB; what each change of the score does to it, from a light getting out to a tab hidden.
 - **Input** (`tests/ui`): the aim's state machine, by synthetic pointer and key events, including a lost pointer and a
   press during a lock.
-- **The app on a real screen** (`tests/ui/app.browser.test.ts`, three browsers): a run left in mid-night, or at its end,
-  comes back from the title and is played on.
+- **The app** (`tests/ui`): every state and what leaves it, on a screen and a sound that record what they are told; and
+  on a real screen, in three browsers, a run left in mid-night, or at its end, that comes back from the title and is
+  played on.
+- **The page** (`tests/main.browser.test.ts`, three browsers): what `main.ts` tells the app of pointers, keys and sizes,
+  a context lost and given back, and each way it stops with its one plain line.
 - **Browsers** (`tools/e2e.ts`, against the build, in any of Chromium, Firefox and WebKit): a whole run by pointer; a
   whole run by keyboard; a reload in mid-night that resumes; the pass and the record; a resize in mid-night; a lost and
   restored WebGL context; an error that stops the game in sight. Not part of `pnpm run verify` (in software drawing a

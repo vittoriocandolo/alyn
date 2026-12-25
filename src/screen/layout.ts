@@ -112,7 +112,7 @@ export function record(w: number, h: number, runs: number): Record {
     run = 5 * fw + 4 * gap;
   const start = w + fw;
   const at = Array.from({ length: runs }, (_, k) => start + k * (run + fw));
-  const end = runs === 0 ? w : (at[runs - 1] ?? start) + run + fw;
+  const end = runs === 0 ? w : start + runs * (run + fw);
   const left = layout(w, h).left;
   return {
     frame: { w: fw, h: fh, gap, run },

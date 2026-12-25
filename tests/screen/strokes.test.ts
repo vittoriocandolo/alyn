@@ -11,14 +11,15 @@ import { schedule } from "../../src/director/director.ts";
 import type { GL } from "../../src/screen/gl.ts";
 import type { PaintDone, PaintJob } from "../../src/screen/paint.worker.ts";
 import { makeStage, playOn, receive } from "../../src/screen/stage.ts";
-import type { Picture, Studio } from "../../src/screen/stage.ts";
+import type { Picture, Stage, Studio } from "../../src/screen/stage.ts";
 
 /** A WebGL that accepts everything and draws nothing: enough for a stage's bookkeeping. */
 const gl = new Proxy({} as GL, {
   get: (_, name) => (typeof name === "string" && /^[A-Z_0-9]+$/.test(name) ? 0 : () => ({})),
 });
 
-test("a stroke whose answer comes after its turn is over goes on at once, not over the next", () => {
+/** A stage of the first night of a run, painted, that keeps what it asks the worker for; and a move played on it. */
+function playing(): { stage: Stage; posted: (PaintJob & { id: number })[]; turn: () => (PaintJob & { id: number })[] } {
   const posted: (PaintJob & { id: number })[] = [];
   const studio: Studio = {
     gl,
@@ -44,7 +45,7 @@ test("a stroke whose answer comes after its turn is over goes on at once, not ov
     relief: new Float32Array(w * h * 4),
   });
   /** One move by the rules, played on the stage; the jobs it asked for. */
-  const turn = (): number[] => {
+  const turn = (): (PaintJob & { id: number })[] => {
     const f = flicks(run.night)[0];
     if (f === undefined) throw new Error("no move");
     const before: Run = run;
@@ -52,12 +53,14 @@ test("a stroke whose answer comes after its turn is over goes on at once, not ov
     run = done.run;
     const from = posted.length;
     playOn(studio, stage, before.night, done.events, run.night, schedule(done.events, 0));
-    return posted
-      .slice(from)
-      .filter((j) => j.kind === "lay")
-      .map((j) => j.id);
+    return posted.slice(from);
   };
-  const [first] = turn();
+  return { stage, posted, turn };
+}
+
+test("a stroke whose answer comes after its turn is over goes on at once, not over the next", () => {
+  const { stage, turn } = playing();
+  const first = turn().find((j) => j.kind === "lay")?.id;
   if (first === undefined) throw new Error("the first move laid no stroke");
   turn(); // the next turn begins before the first stroke's answer has come
   const late: PaintDone = {
@@ -71,4 +74,33 @@ test("a stroke whose answer comes after its turn is over goes on at once, not ov
   // it went on as it came: nothing of the first turn is left to go on later, over the second turn's strokes
   expect([...stage.strokes.laid.keys()].filter((k) => k.startsWith("1:"))).toEqual([]);
   expect(stage.paint.oldBox).toEqual([10, 20, 30, 40]);
+});
+
+test("a ground whose answer comes after its turn is over is let go, unless there is none yet to show", () => {
+  const { stage, posted, turn } = playing();
+  const answer = (job: PaintJob & { id: number }): void => {
+    if (job.kind === "ground")
+      receive(gl, stage, { id: job.id, kind: "ground", key: job.key, light: new Float32Array(3) });
+  };
+  const [first, second] = [turn(), turn()].map((jobs) => jobs.filter((j) => j.kind === "ground"));
+  if (!first?.[0] || !second?.[0]) throw new Error("a move asked for no ground");
+  const setUp = posted.find((j) => j.kind === "ground");
+  if (setUp === undefined) throw new Error("the night asked for no ground");
+  answer(setUp); // the night as it was before both turns: there is nothing else to show
+  expect(stage.lit.grounds.size).toBe(1);
+  answer(first[0]);
+  expect(stage.lit.grounds.size).toBe(1);
+  answer(second[0]);
+  expect(stage.lit.grounds.size).toBe(2);
+});
+
+test("a turn can be played on a night alone", () => {
+  const { stage } = playing();
+  const night = stage.field?.after;
+  if (night === undefined) throw new Error("the stage has no night");
+  const studio = { gl, reduced: false, post: () => 0, picture: () => ({}) as Picture };
+  const over = makeStage(studio, { kind: "over", frames: [], survivors: [] }, false, 480, 300);
+  expect(() => {
+    playOn(studio, over, night, [], night, []);
+  }).toThrow("a turn can be played on a night, not on the over scene");
 });

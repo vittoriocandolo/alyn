@@ -7,6 +7,7 @@
 import type { Run } from "../core/types.ts";
 import type { Cue } from "../director/director.ts";
 import { Dice, NOTES, S, gain, onePole, tc } from "./data.ts";
+import type { Note } from "./data.ts";
 import { fall, glint, pressure } from "./events.ts";
 import type { Kit } from "./events.ts";
 import { noises } from "./noise.ts";
@@ -44,7 +45,7 @@ export class Sound {
   #voices = new Map<number, Voice>();
   #off: boolean;
   #run: Run | null = null;
-  readonly #dice = new Dice(22222);
+  readonly #dice = new Dice();
   #cover = 0;
   #closed = false;
   /** The view is away from the field, along the record. */
@@ -78,8 +79,8 @@ export class Sound {
   }
 
   /** The context, if it is one that can be woken, put to sleep and closed: a live one. */
-  static #live(ctx: BaseAudioContext | undefined): AudioContext | null {
-    return typeof AudioContext !== "undefined" && ctx instanceof AudioContext ? ctx : null;
+  static #live(ctx: BaseAudioContext): AudioContext | null {
+    return ctx instanceof AudioContext ? ctx : null;
   }
 
   /** A press: the first may start the score (a browser allows no sound before a gesture). */
@@ -166,7 +167,7 @@ export class Sound {
     const hallIn = hallOf(ctx, n, tape.input);
     const kit: Kit = { ctx, noises: n, dry: tape.input, hall: hallIn };
     const bass = bassOf(ctx, now, tape.input, hallIn);
-    this.#engine = {
+    const engine: Engine = {
       ctx,
       kit,
       master,
@@ -179,14 +180,15 @@ export class Sound {
       aside,
       bass,
     };
+    this.#engine = engine;
     this.#glintAt = now + 0.5;
-    this.#bassAt = now + (S.bass.hold[0] ?? 26);
+    this.#bassAt = now + (S.bass.hold[0] as number);
     this.#bassStep = 0;
     this.#bassHome = false;
     this.#closed = false;
     this.#cover = -1;
     // a run already under way is heard as it stands
-    if (this.#run) this.#voice(this.#run, true);
+    if (this.#run) this.#voice(engine, this.#run, true);
   }
 
   /** A run begins, or is shown again: its voices, in their states. A new run's voices come in as its lights arrive. */
@@ -194,7 +196,7 @@ export class Sound {
     this.#run = run;
     const e = this.#engine;
     if (e === null) return;
-    this.#voice(run, standing);
+    this.#voice(e, run, standing);
     const now = e.ctx.currentTime;
     // a new run has lost no one, and its bass is free to move again
     if (!standing) e.fewer.gain.setTargetAtTime(1, now, tc(2));
@@ -204,9 +206,8 @@ export class Sound {
     e.bass.close.gain.setTargetAtTime(1, now, tc(1.2));
   }
 
-  #voice(run: Run, standing: boolean): void {
-    const e = this.#engine;
-    if (e === null) return;
+  /** The voices of a run's night, in place of those there were: as they stand, or silent until their lights arrive. */
+  #voice(e: Engine, run: Run, standing: boolean): void {
     const now = e.ctx.currentTime;
     for (const v of this.#voices.values()) v.stop(now);
     this.#voices.clear();
@@ -214,7 +215,7 @@ export class Sound {
     for (const l of run.night.lights) {
       if (l.fate === "taken") continue;
       // where its glyph is in its pulse now (the picture's pulse: sin 2π(t / swell + 0.2 × light))
-      const swell = NOTES[l.id]?.swell ?? 15;
+      const { swell } = NOTES[l.id] as Note;
       const phase = (page / swell + 0.2 * l.id) % 1;
       const v = new Voice(e.ctx, e.kit.noises, e.kit.dry, e.kit.hall, l.id, phase);
       this.#voices.set(l.id, v);
@@ -281,7 +282,7 @@ export class Sound {
     for (const v of this.#voices.values()) v.close(t);
     const c = S.events.close;
     e.bass.close.gain.setTargetAtTime(1 - c.bass, t, tc(c.length));
-    this.#wear(t, 1, 0.93);
+    this.#wear(e, t, 1, 0.93);
   }
 
   /** A new field comes on, from `at` on the page's clock: the tape opens, the bass returns, and fewer are quieter. */
@@ -308,8 +309,8 @@ export class Sound {
     return this.#away ? gain(-S.events.aside) : 1;
   }
 
-  /** The end of a run: the survivors swell together and the bass glides back to D. */
-  over(survivors: readonly number[], after = 0): void {
+  /** The end of a run, `after` seconds from now: the survivors swell together and the bass glides back to D. */
+  over(survivors: readonly number[], after: number): void {
     const e = this.#engine;
     if (e === null) return;
     const t = e.ctx.currentTime + Math.max(0.05, after);
@@ -317,7 +318,7 @@ export class Sound {
     this.#bassHome = true;
     const f = e.bass.osc.frequency;
     f.cancelScheduledValues(t);
-    f.setTargetAtTime(S.bass.hz[0] ?? 36.7, t, tc(S.bass.glide));
+    f.setTargetAtTime(S.bass.hz[0] as number, t, tc(S.bass.glide));
     e.bass.close.gain.setTargetAtTime(1, t, tc(2));
   }
 
@@ -329,7 +330,7 @@ export class Sound {
     if (!this.#closed && Math.abs(h.cover - this.#cover) > 0.005) {
       const opening = this.#cover < 0;
       this.#cover = h.cover;
-      this.#wear(now, h.cover, opening ? S.events.open : 0.6);
+      this.#wear(e, now, h.cover, opening ? S.events.open : 0.6);
     }
     const lit = 1 - Math.max(0, this.#cover);
 
@@ -342,19 +343,19 @@ export class Sound {
     const B = S.bass;
     while (!this.#bassHome && this.#bassAt < now + 2) {
       const step = (this.#bassStep + 1) % B.order.length;
-      const to = B.hz[B.order[step] ?? 0] ?? 36.7;
+      const to = B.hz[B.order[step] as number] as number;
       e.bass.osc.frequency.setTargetAtTime(to, this.#bassAt, tc(B.glide));
       this.#bassStep = step;
-      this.#bassAt += B.hold[step] ?? 20;
+      this.#bassAt += B.hold[step] as number;
     }
 
     // the display's glints, a second ahead, fewer as the wall closes
     const G = S.glints;
     while (this.#glintAt < now + 1) {
       const t = this.#glintAt;
-      const [chance = 0.35, more = 0.6] = G.chance;
+      const [chance, more] = G.chance as [number, number];
       if (this.#dice.next() < chance + more * lit) {
-        const harmonic = G.harmonics[Math.floor(this.#dice.next() * G.harmonics.length)] ?? 16;
+        const harmonic = G.harmonics[Math.floor(this.#dice.next() * G.harmonics.length)] as number;
         const level = gain(G.level) * (0.4 + 0.6 * this.#dice.next()) * (0.3 + 0.7 * lit);
         const length = this.#dice.between(G.length);
         glint(e.kit, t, S.root * harmonic, length, level, this.#dice.next() * 1.8 - 0.9);
@@ -364,9 +365,7 @@ export class Sound {
   }
 
   /** The tape as worn as the field is painted: darker, wavering more; the voices duller; the bass dimmer. */
-  #wear(at: number, cover: number, seconds: number): void {
-    const e = this.#engine;
-    if (e === null) return;
+  #wear(e: Engine, at: number, cover: number, seconds: number): void {
     const s = tc(seconds);
     const L = T.lowpass;
     e.low.frequency.setTargetAtTime(L.closed + L.open * (1 - cover) ** L.curve, at, s);
@@ -452,13 +451,13 @@ function hallOf(ctx: BaseAudioContext, n: Kit["noises"], out: AudioNode): GainNo
       power = 0;
     for (let i = Math.round(ctx.sampleRate * h.predelay); i < length; i++) {
       const t = i / ctx.sampleRate - h.predelay;
-      y += k * ((w[(i * 7 + c * 977) % w.length] ?? 0) - y);
+      y += k * ((w[(i * 7 + c * 977) % w.length] as number) - y);
       const v = y * 10 ** ((-3 * t) / h.seconds);
       d[i] = v;
       power += v * v;
     }
     const scale = Math.sqrt(h.energy / 2 / power);
-    for (let i = 0; i < length; i++) d[i] = (d[i] ?? 0) * scale;
+    for (let i = 0; i < length; i++) d[i] = (d[i] as number) * scale;
   }
   const hallIn = ctx.createGain();
   const hall = ctx.createConvolver();
@@ -483,7 +482,7 @@ function bassOf(
       disableNormalization: true,
     }),
   );
-  osc.frequency.value = B.hz[0] ?? 36.7;
+  osc.frequency.value = B.hz[0] as number;
   const level = ctx.createGain();
   level.gain.setValueCurveAtTime(
     Float32Array.from({ length: 33 }, (_, i) => gain(B.level) * (i / 32) ** 2 * (3 - (2 * i) / 32)),

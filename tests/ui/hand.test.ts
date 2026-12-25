@@ -53,6 +53,26 @@ test("a fingertip just outside a light's cell still lifts it; a mouse does not; 
   expect(t.shown.at(-1)?.hold).toBeGreaterThanOrEqual(0);
 });
 
+test("a press off the field does nothing, and neither does one near a light that is taken", () => {
+  expect(hands().h.press(1, { x: -0.1, y: 2.5 }, 0)).toBe(false);
+  const { h } = hands();
+  h.set({ ...night, lights: [{ id: 0, fate: "taken", at: 20, ticks: 0 }] });
+  expect(h.press(1, { x: 3.2, y: 2.5 }, 0, 0.3)).toBe(false);
+});
+
+test.each([
+  ["up", { x: 2.5, y: 2.1 }, 0],
+  ["down", { x: 2.5, y: 2.9 }, 1],
+  ["left", { x: 2.1, y: 2.5 }, 2],
+  ["right", { x: 2.9, y: 2.5 }, 3],
+] as const)("dragged %s, the light goes that way", (_, to, dir) => {
+  const { h, acts } = hands();
+  h.press(1, centre, 0);
+  h.move(1, to, 0.05);
+  h.release(1, 0.1);
+  expect(acts).toEqual([{ t: "flick", light: 0, dir }]);
+});
+
 test("release within a quarter of a cell cancels", () => {
   const { h, acts } = hands();
   h.press(1, centre, 0);
@@ -84,6 +104,8 @@ test("losing the pointer puts the light down: nothing is flicked", () => {
   const { h, acts, shown } = hands();
   h.press(1, centre, 0);
   h.move(1, { x: 1.5, y: 2.5 }, 0.05);
+  h.lose(2); // another pointer, never listened to
+  expect(shown.at(-1)?.lifted).toBe(0);
   h.lose(1);
   h.release(1, 0.1);
   expect(acts).toEqual([]);
@@ -102,12 +124,21 @@ test("a hold on the first trace for 350 ms is a wait; released sooner, nothing h
   expect(acts).toEqual([{ t: "wait" }]);
 });
 
-test("leaving the trace's cells during a hold stops it", () => {
+test("a hold moved about within the trace's cells goes on; leaving them, or the field, stops it", () => {
   const { h, acts } = hands();
+  for (const outside of [
+    { x: 6.5, y: 3.5 },
+    { x: 6.5, y: 6.5 },
+  ]) {
+    h.press(1, { x: 6.5, y: 4.5 }, 0);
+    h.move(1, outside, 0.1);
+    h.tick(1);
+    expect(acts).toEqual([]);
+  }
   h.press(1, { x: 6.5, y: 4.5 }, 0);
-  h.move(1, { x: 6.5, y: 3.5 }, 0.1);
+  h.move(1, { x: 6.8, y: 4.2 }, 0.1);
   h.tick(1);
-  expect(acts).toEqual([]);
+  expect(acts).toEqual([{ t: "wait" }]);
 });
 
 test("a release aimed where the light cannot go jolts it, and no turn passes", () => {
@@ -130,6 +161,7 @@ test("with no night to act on (the wall is moving), nothing is taken and nothing
   const { h, acts } = hands();
   h.set(null);
   expect(h.press(1, centre, 0)).toBe(false);
+  expect(h.key("1", 0)).toBe(false);
   h.release(1, 0.1);
   h.set(night);
   h.tick(1);
@@ -143,7 +175,32 @@ test("a number lifts, an arrow aims, Enter flicks", () => {
   h.key("Enter", 0);
   expect(acts).toEqual([{ t: "flick", light: 0, dir: 2 }]);
 });
-test("Esc cancels; Tab lifts the next light", () => {
+test("the number of a light that is not on the field, and a key the game does not know, are not taken", () => {
+  const { h, shown } = hands();
+  expect([h.key("2", 0), h.key("x", 0), h.key("ArrowLeft", 0)]).toEqual([false, false, false]);
+  h.set({ ...night, lights: [] });
+  expect(h.key("Tab", 0)).toBe(false);
+  expect(shown).toEqual([]);
+});
+test("Tab lifts each light on the field in turn, and the first again after the last", () => {
+  const { h, shown } = hands();
+  const at = [20, 5, 30];
+  const lights = at.map((c, id) => ({ id, fate: id === 1 ? ("taken" as const) : ("field" as const), at: c, ticks: 0 }));
+  h.set({ ...night, lights });
+  const lifted = Array.from({ length: 3 }, () => {
+    expect(h.key("Tab", 0)).toBe(true);
+    return shown.at(-1)?.lifted;
+  });
+  expect(lifted).toEqual([0, 2, 0]);
+});
+test("Enter with nothing aimed keeps the light in the hand", () => {
+  const { h, acts, shown } = hands();
+  h.key("1", 0);
+  expect(h.key("Enter", 0)).toBe(true);
+  expect(acts).toEqual([]);
+  expect(shown.at(-1)?.lifted).toBe(0);
+});
+test("Esc cancels", () => {
   const { h, acts, shown } = hands();
   h.key("Tab", 0);
   expect(shown.at(-1)?.lifted).toBe(0);
@@ -155,6 +212,8 @@ test("Esc cancels; Tab lifts the next light", () => {
 test("holding Space for 350 ms is a wait; let go sooner, nothing", () => {
   const { h, acts } = hands();
   h.key(" ", 0);
+  h.keyUp("x"); // another key let go is not Space
+  h.tick(HOLD / 2);
   h.keyUp(" ");
   h.tick(1);
   expect(acts).toEqual([]);

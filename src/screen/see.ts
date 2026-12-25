@@ -59,15 +59,17 @@ export class Seer {
    * this way every frame, and a finished night once, to keep.
    */
   see(stage: Stage, t: Targets, time: number, view: View): void {
-    const { top, relief } = stage.paint;
-    if (top === null || relief === null) return;
+    const { now } = stage.paint;
+    if (now === null) return;
+    const old = stage.paint.old ?? now,
+      prev = view.was?.paint.now ?? now;
     const paint: PaintTextures = {
-      uTop: top,
-      uRelief: relief,
-      uOldTop: stage.paint.oldTop ?? top,
-      uOldRelief: stage.paint.oldRelief ?? relief,
-      uPrevTop: view.was?.paint.top ?? top,
-      uPrevRelief: view.was?.paint.relief ?? relief,
+      uTop: now.top,
+      uRelief: now.relief,
+      uOldTop: old.top,
+      uOldRelief: old.relief,
+      uPrevTop: prev.top,
+      uPrevRelief: prev.relief,
     };
     const shared = this.#shared(stage, time, view);
     this.#throughPaint(stage, t, time, view, paint, shared);
@@ -153,11 +155,7 @@ export class Seer {
   /** B: that light, spread near (into the halves) and far (into the eighths). */
   #spreadLight(stage: Stage, t: Targets): void {
     const [a] = t.full;
-    const [halves, quarters, eighths] = t.levels;
-    if (!halves || !quarters || !eighths) return;
-    const [h0, h1, h2] = halves,
-      [q0] = quarters,
-      [e0, e1, e2] = eighths;
+    const [[h0, h1, h2], [q0], [e0, e1, e2]] = t.levels;
     const k = stage.ref.cell / stage.at.cell;
     this.#lens.down(a, h0);
     this.#lens.down(h0, q0);
@@ -173,10 +171,7 @@ export class Seer {
     const gl = this.#gl,
       [a, b] = t.full,
       { w, h } = a;
-    const [halves, , eighths] = t.levels;
-    const near = halves?.[2],
-      far = eighths?.[2];
-    if (!near || !far) return;
+    const [[, , near], , [, , far]] = t.levels;
     const k = stage.ref.cell / stage.at.cell;
     const lamp = (view.lamp * Math.PI) / 180,
       up = (LAMP_HEIGHT * Math.PI) / 180;

@@ -138,10 +138,8 @@ export class Voice {
     const c = V.cut;
     this.state = "taken";
     this.#brighten(at, 0, c.bright);
-    for (const o of [...this.#tones, this.#octave]) {
-      const cents = o === this.#octave ? 0 : (V.detune[this.#tones.indexOf(o)] ?? 0);
-      o.detune.setTargetAtTime(cents + c.bend, at, tc(c.fade));
-    }
+    this.#tones.forEach((o, i) => o.detune.setTargetAtTime((V.detune[i] as number) + c.bend, at, tc(c.fade)));
+    this.#octave.detune.setTargetAtTime(c.bend, at, tc(c.fade));
     this.#level.gain.setTargetAtTime(0, at, tc(c.fade));
   }
 
@@ -262,7 +260,7 @@ function swellOf(ctx: BaseAudioContext, offset: number, period: number): { gain:
 /** Its pan: wide and fixed, drifting slowly. */
 function placeOf(ctx: BaseAudioContext, light: number): { pan: StereoPannerNode; drift: OscillatorNode } {
   const pan = ctx.createStereoPanner();
-  pan.pan.value = V.pan[light] ?? 0;
+  pan.pan.value = V.pan[light] as number;
   const drift = ctx.createOscillator();
   drift.frequency.value = 1 / (31 + 7 * light);
   const depth = ctx.createGain();

@@ -154,7 +154,7 @@ export function makeTrace(
     });
     if (!touches) continue;
     for (const dir of DIRS) {
-      const [dx, dy] = STEP[dir] ?? [0, 0];
+      const [dx, dy] = STEP[dir];
       const cells: Cell[] = [];
       for (let cx = x, cy = y; cells.length < length && inside(cx, cy) && taken[cell(cx, cy)] !== 1; cx += dx, cy += dy)
         cells.push(cell(cx, cy));
@@ -162,12 +162,11 @@ export function makeTrace(
       candidates.push({ cells, dir });
     }
   }
-  if (candidates.length === 0) return null;
-  let best: Segment | null = null,
-    bestScore = Infinity;
+  let best = candidates[0],
+    bestScore = Infinity; // so the first drawn always takes its place
+  if (best === undefined) return null;
   for (let k = 0; k < draws; k++) {
-    const candidate = candidates[wall.int(candidates.length)];
-    if (candidate === undefined) continue;
+    const candidate = candidates[wall.int(candidates.length)] as Segment;
     let near = 99;
     for (const l of field) for (const c of candidate.cells) near = Math.min(near, apart(c, standsAt(l)));
     const score = near - 0.25 * candidate.cells.length;
@@ -176,5 +175,5 @@ export function makeTrace(
       best = candidate;
     }
   }
-  return best === null ? null : { cells: [...best.cells], dir: best.dir };
+  return { cells: [...best.cells], dir: best.dir };
 }

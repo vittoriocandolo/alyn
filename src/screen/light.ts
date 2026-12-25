@@ -4,7 +4,7 @@
 // The build and the reference renderer (tools/reference) both run this file, so the look cannot drift.
 import type { Event, Gate, Night, Segment } from "../core/types.ts";
 import { C, COLS, DIRS, H, MARKS, ROWS, W } from "./data.ts";
-import type { RGB } from "./data.ts";
+import type { Dab, RGB } from "./data.ts";
 import { cellCentre } from "./layout.ts";
 import { fbm, hash, smoothstep, vnoise } from "./noise.ts";
 
@@ -64,19 +64,24 @@ export class Lines {
   }
 }
 
+/** The lift given to open ground on the field; and in a small frame, half that, so that its paint still reads. */
+export const NET = 1.5;
+export const SMALL_NET = 0.75;
+
 export type NightLight = {
-  /** The wall's light is drawn as it is under paint: whole, to the ends of its cells. */
-  under?: boolean | undefined;
-  /** The lift given to open ground (1.5 on the field; half that in a small frame). */
-  net?: number | undefined;
+  /** The lift given to open ground: `NET` or `SMALL_NET`. */
+  net: number;
   /** The last segment's lines are still burning at full, before the brush. */
-  flare?: boolean | undefined;
+  flare: boolean;
 };
+
+/** How many nights a light has come through; none for one still arriving, which is not yet among the night's. */
+export const ticksOf = (night: Night, id: number): number => night.lights.find((l) => l.id === id)?.ticks ?? 0;
 
 type SegmentEvent = Extract<Event, { t: "segment" }>;
 
 /** A night's light: open ground, the wall's own lines, burn-in, the taken, the traces, the lights. */
-export function drawNight(lines: Lines, night: Night, seed: number, opts: NightLight = {}): void {
+export function drawNight(lines: Lines, night: Night, seed: number, opts: NightLight): void {
   drawGround(lines, night, seed, opts);
   drawMarks(lines, night, seed);
 }
@@ -85,37 +90,31 @@ export function drawNight(lines: Lines, night: Night, seed: number, opts: NightL
  * The ground: everything in a night's light that changes only when the wall moves (docs/tech.md §6.2).
  * Open ground, the wall's own lines, the burn-in of slides, the taken.
  */
-export function drawGround(lines: Lines, night: Night, seed: number, opts: NightLight = {}): void {
-  openGround(lines, seed, opts);
+export function drawGround(lines: Lines, night: Night, seed: number, opts: NightLight): void {
+  openGround(lines, seed, opts.net);
   const segments = night.events.filter((e): e is SegmentEvent => e.t === "segment");
-  const wall = new Uint8Array(W * H);
-  const ticks = (id: number): number => night.lights.find((l) => l.id === id)?.ticks ?? 0;
   let slides = 0;
   for (const e of night.events) {
-    if (e.t === "seed") {
-      wall[e.cell] = 1;
-      seedLight(lines, e.cell, seed, opts);
-    }
+    if (e.t === "seed") seedLight(lines, e.cell, seed);
     if (e.t === "slide") burnIn(lines, e, seed + 400 + slides++);
-    if (e.t === "segment") {
-      const k = segments.indexOf(e);
-      segmentLight(lines, e.segment, k, segments.length, wall, seed, opts);
-      for (const c of e.segment.cells) wall[c] = 1;
-    }
-    if (e.t === "taken") takenLight(lines, e, ticks(e.light), seed);
+    if (e.t === "segment") segmentLight(lines, e.segment, segments.indexOf(e), segments.length, seed, opts.flare);
+    if (e.t === "taken") takenLight(lines, e, ticksOf(night, e.light), seed);
   }
 }
 
 /** The middle of a cell, in pixels. */
 const centre = (lines: Lines, c: number): { x: number; y: number } => cellCentre(c, lines.ox, lines.oy, lines.cell);
 
+/** The strength of the wall's light: a little more than its own, as it is seen only through paint. */
+const WALL = 1.15;
+
 /** Open ground: the network, barely lit. Its lines are not alike: each has its own strength, and one in six is cold. */
-function openGround(lines: Lines, seed: number, opts: NightLight): void {
+function openGround(lines: Lines, seed: number, net: number): void {
   const y0c = Math.round(lines.oy),
     y1c = Math.round(lines.oy + H * lines.cell);
   for (let ci = 0; ci < W * COLS; ci++) {
     const cold = hash(ci, 17, seed) < 0.17,
-      lift = (0.5 + 1.3 * hash(ci, 18, seed) ** 2) * (opts.net ?? 1);
+      lift = (0.5 + 1.3 * hash(ci, 18, seed) ** 2) * net;
     for (let y = y0c; y < y1c; y++) {
       const n = 0.35 + 1.4 * fbm(ci / 10, y / 150, seed + 1, 3);
       if (cold) lines.set(ci, y, C.blue, 0.04 * n * lift);
@@ -130,7 +129,7 @@ function openGround(lines: Lines, seed: number, opts: NightLight): void {
 }
 
 /** The seed: drawn as ordinary wall light, no brighter than the rest. */
-function seedLight(lines: Lines, at: number, seed: number, opts: NightLight): void {
+function seedLight(lines: Lines, at: number, seed: number): void {
   const { oy, cell } = lines;
   const sd = seed + 50 + at,
     top = Math.round(oy + ((at / W) | 0) * cell);
@@ -140,7 +139,7 @@ function seedLight(lines: Lines, at: number, seed: number, opts: NightLight): vo
       gain = 0.55 + 0.9 * hash(ci, 13, sd),
       base = blue ? C.blue : C.red;
     for (let y = top; y < top + cell; y++) {
-      const v = 0.7 * (opts.under ? 1.15 : 1) * gain * (0.55 + 0.9 * vnoise(ci * 3.3 + sd, y / 150, sd + 5));
+      const v = 0.7 * WALL * gain * (0.55 + 0.9 * vnoise(ci * 3.3 + sd, y / 150, sd + 5));
       lines.put(ci, y, [base[0] * v * (blue ? 0.75 : 1), base[1] * v, base[2] * v * (blue ? 0.75 : 1)]);
     }
   }
@@ -163,34 +162,21 @@ function burnIn(lines: Lines, e: Extract<Event, { t: "slide" }>, sd: number): vo
 
 /**
  * A segment's lines, the `k`th of `count` in the night: they burn at 137% while it flares; once the paint is on they
- * settle near the wall's ordinary light. Where it ends in open ground the wall thins.
+ * settle near the wall's ordinary light.
  */
-function segmentLight(
-  lines: Lines,
-  segment: Segment,
-  k: number,
-  count: number,
-  wall: Uint8Array,
-  seed: number,
-  opts: NightLight,
-): void {
+function segmentLight(lines: Lines, segment: Segment, k: number, count: number, seed: number, flaring: boolean): void {
   const { oy, cell, lh } = lines;
   const cells = segment.cells;
   const age = count - 1 - k,
     sd = seed + 1000 + k * 37;
-  const [dx, dy] = DIRS[segment.dir];
   const xs = cells.map((c) => c % W),
     ys = cells.map((c) => (c / W) | 0);
   const cx0 = Math.min(...xs),
     cx1 = Math.max(...xs),
     cy0 = Math.min(...ys),
     cy1 = Math.max(...ys);
-  const last = cells.at(-1) ?? 0,
-    nx = (last % W) + dx,
-    ny = ((last / W) | 0) + dy;
-  const open = nx >= 0 && ny >= 0 && nx < W && ny < H && !wall[ny * W + nx];
-  const flare = opts.flare === true && k === count - 1;
-  const heat = (0.62 + (flare ? 0.75 : 0.3 * Math.exp(-age / 2.2))) * (opts.under ? 1.15 : 1),
+  const flare = flaring && k === count - 1;
+  const heat = (0.62 + (flare ? 0.75 : 0.3 * Math.exp(-age / 2.2))) * WALL,
     young = Math.exp(-age / 1.4);
   // one row of the segment, a pixel or three high, burns brighter
   const tear = {
@@ -199,19 +185,11 @@ function segmentLight(
     on: hash(0, 3, sd) < 0.55,
   };
   for (let ci = cx0 * COLS; ci < (cx1 + 1) * COLS; ci++) {
-    // how far along the stroke this line is, 0..1
-    const along = dx ? ((dx > 0 ? ci - cx0 * COLS : (cx1 + 1) * COLS - 1 - ci) + 0.5) / ((cx1 - cx0 + 1) * COLS) : 0.5;
-    const endZone = dx && open && !opts.under ? smoothstep(1 - 0.3 / (cx1 - cx0 + 1), 1, along) : 0;
-    if (hash(ci, 11, sd) < 0.05 + 0.75 * endZone) continue; // dark lines; the wall thins where it stops
+    if (hash(ci, 11, sd) < 0.05) continue; // a dark line
     const blue = hash(ci, 12, sd) < 0.17;
     const gain = 0.55 + 0.9 * hash(ci, 13, sd);
-    let top = oy + cy0 * cell - (hash(ci, 14, sd) ** 2.2 - 0.25) * 0.13 * cell,
+    const top = oy + cy0 * cell - (hash(ci, 14, sd) ** 2.2 - 0.25) * 0.13 * cell,
       bot = oy + (cy1 + 1) * cell + (hash(ci, 15, sd) ** 2.2 - 0.25) * 0.13 * cell;
-    if (dy && open && !opts.under) {
-      const cut = hash(ci, 16, sd) ** 2 * 0.22 * cell;
-      if (dy > 0) bot -= cut;
-      else top += cut;
-    }
     for (let y = Math.round(top); y < bot; y++) {
       const row = Math.floor(y / lh);
       let v = heat * gain * (0.55 + 0.9 * vnoise(ci * 3.3 + sd, y / 150, sd + 5));
@@ -248,8 +226,7 @@ function takenLight(lines: Lines, e: Extract<Event, { t: "taken" }>, ticks: numb
   } else
     drawGlyph(lines, cx, cy, e.light, C.taken, 1.35, seed + 300 + e.light, {
       ticks,
-      drain: 0.7,
-      top: y0c,
+      drain: { cells: 0.7, top: y0c },
     });
 }
 
@@ -321,7 +298,7 @@ export function trace(
 /** The seed of the frame's own random details, and of the glyphs of the lights resting outside it. */
 export const FRAME_SEED = 77;
 
-/** Where a second, third… light through the same gate rests, in cells to one side of the first. */
+/** Where each light through the same gate rests, all five at the most, in cells to one side of the first. */
 const BESIDE = [0, 0.66, -0.66, 1.32, -1.32];
 
 /** The edge of the field, the gates through it, and the lights that got out. */
@@ -370,7 +347,7 @@ export function drawFrame(lines: Lines, night: Night, seed = FRAME_SEED): void {
   }
   for (const r of resting(night, ox, oy, cell))
     drawGlyph(lines, r.x, r.y, r.light, C.out, 1.0, seed + r.light, {
-      ticks: night.lights.find((l) => l.id === r.light)?.ticks ?? 0,
+      ticks: ticksOf(night, r.light),
     });
 }
 
@@ -387,7 +364,7 @@ export function resting(night: Night, ox: number, oy: number, cell: number): { l
       const ex = edge.x + dx * cell * 0.5,
         ey = edge.y + dy * cell * 0.5;
       const rest = cell * 0.66,
-        lat = (BESIDE[k] ?? 0) * cell;
+        lat = (BESIDE[k] as number) * cell;
       places.push({ light: e.light, x: ex + dx * rest - dy * lat, y: ey + dy * rest + dx * lat });
     }
   return places;
@@ -395,10 +372,9 @@ export function resting(night: Night, ox: number, oy: number, cell: number): { l
 
 export type GlyphExtras = {
   /** One short line under the glyph for each night survived. */
-  ticks?: number;
-  /** How far, in cells, a taken light bleeds up its lines, and the row where that stops. */
-  drain?: number;
-  top?: number;
+  ticks: number;
+  /** How far, in cells, a taken light bleeds up its lines, and the row where that stops, in pixels. */
+  drain?: { cells: number; top: number };
 };
 
 /** A glyph, drawn per display line: a line is either in it or not. */
@@ -410,11 +386,11 @@ export function drawGlyph(
   colour: RGB,
   k: number,
   sd: number,
-  o: GlyphExtras = {},
+  { ticks, drain }: GlyphExtras,
 ): void {
   const { ox, cell, p, lh } = lines;
   let foot = cy;
-  for (const [dx, dy, deg, len, wid] of MARKS[type] ?? []) {
+  for (const [dx, dy, deg, len, wid] of MARKS[type] as readonly Dab[]) {
     const a = (deg * Math.PI) / 180,
       ca = Math.cos(a),
       sa = Math.sin(a),
@@ -435,14 +411,18 @@ export function drawGlyph(
         top ??= y;
         lines.put(ci, y, colour, k * (0.85 + 0.3 * hash(ci, Math.floor(y / lh), sd)));
       }
-      if (o.drain && top !== null)
-        for (let q = 1; q < o.drain * cell && top - q >= (o.top ?? 0); q++)
-          lines.put(ci, top - q, colour, k * 0.55 * Math.exp(-q / (o.drain * cell * 0.35)) * (0.4 + hash(ci, 3, sd)));
+      if (drain && top !== null)
+        for (let q = 1; q < drain.cells * cell && top - q >= drain.top; q++)
+          lines.put(
+            ci,
+            top - q,
+            colour,
+            k * 0.55 * Math.exp(-q / (drain.cells * cell * 0.35)) * (0.4 + hash(ci, 3, sd)),
+          );
     }
   }
-  const n = o.ticks ?? 0,
-    c0 = Math.round((cx - ox) / p - 0.5) - (n - 1);
-  for (let j = 0; j < n; j++)
+  const c0 = Math.round((cx - ox) / p - 0.5) - (ticks - 1);
+  for (let j = 0; j < ticks; j++)
     for (let y = Math.round(foot + 0.06 * cell); y < foot + 0.13 * cell; y++) lines.put(c0 + 2 * j, y, colour, k * 0.8);
 }
 

@@ -10,7 +10,7 @@ import { H, W } from "../../src/core/field.ts";
 import { asNight } from "../../src/core/shape.ts";
 import type { Night } from "../../src/core/types.ts";
 import { C, COLS } from "../../src/screen/data.ts";
-import { Lines, drawFrame, drawGlyph, drawNight, titleLight } from "../../src/screen/light.ts";
+import { Lines, NET, SMALL_NET, drawFrame, drawGlyph, drawNight, titleLight } from "../../src/screen/light.ts";
 import { Paint, paintWall, titlePaint } from "../../src/screen/paint.ts";
 import { save } from "../png.ts";
 import { compose, develop, fuse, tear } from "./lens.ts";
@@ -32,7 +32,7 @@ type FieldOptions = {
   front?: number;
   /** The last segment's lines are still burning at full. */
   flare?: boolean;
-  /** The lift given to open ground: 1.5 on the field (the default), half that in a small frame. */
+  /** The lift given to open ground: `NET` by default. */
   net?: number;
 };
 function field(
@@ -46,11 +46,7 @@ function field(
   o: FieldOptions = {},
 ): Float32Array {
   const lines = new Lines(w, h, ox, oy, cell);
-  drawNight(lines, night, seed, {
-    under: true,
-    net: o.net ?? 1.5,
-    ...(o.flare === undefined ? {} : { flare: o.flare }),
-  });
+  drawNight(lines, night, seed, { net: o.net ?? NET, flare: o.flare === true });
   if (o.frame !== false) drawFrame(lines, night);
   const light = compose(lines);
   tear(light, w, Math.round(ox), Math.round(oy), Math.round(ox + W * cell), Math.round(oy + H * cell), seed + 9);
@@ -72,7 +68,7 @@ function small(
 ): void {
   if (night) {
     const pc = 96,
-      src = field(W * pc, H * pc, 0, 0, pc, night, seed, { frame: false, net: 0.75 }),
+      src = field(W * pc, H * pc, 0, 0, pc, night, seed, { frame: false, net: SMALL_NET }),
       f = (W * pc) / tw; // open ground at half strength, so the paint still reads at this size
     for (let y = 0; y < th; y++)
       for (let x = 0; x < tw; x++)

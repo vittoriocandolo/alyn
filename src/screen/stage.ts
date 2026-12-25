@@ -11,7 +11,7 @@ import { drop, texture, update } from "./gl.ts";
 import type { GL, Target, Texture } from "./gl.ts";
 import { REF, atReference, layout, overLayout, smallLayout, survivorPlaces, titleLayout } from "./layout.ts";
 import type { Layout } from "./layout.ts";
-import { Lines, drawGlyph, titleLight } from "./light.ts";
+import { Lines, NET, SMALL_NET, drawGlyph, titleLight } from "./light.ts";
 import { NO_HAND, drawLive } from "./marks.ts";
 import type { Hand, Living, Origins } from "./marks.ts";
 import { hash } from "./noise.ts";
@@ -94,9 +94,6 @@ type Title = {
   } | null;
 };
 
-/** Open ground in a small frame is lit at half the field's strength, so that its paint still reads. */
-const SMALL_NET = 0.75;
-
 const NO_PULSE = Array.from({ length: 20 }, () => 0);
 /** Old paint closes over this long after each segment comes. */
 const CLOSING = 0.6;
@@ -112,9 +109,12 @@ type Field = {
   seed: number;
   /** For each event that lays paint (a seed or a segment), the turn its stroke is laid on. */
   laidOn: Map<number, number>;
+  /** The light the marks are drawn into, over the ground, every frame something moves. */
+  live: Lines;
 };
 
-type Laid = { box: Box; before: PaintDone & { kind: "lay" }; applied: boolean };
+/** A stroke's paint, back from the worker, and whether it is on the screen yet. */
+type Laid = { done: PaintDone & { kind: "lay" }; applied: boolean };
 
 /**
  * A finished night in small (docs/tech.md §6.5). It is drawn once, through the same passes as the field, by a stage of
@@ -128,13 +128,15 @@ export type Small = false | "column" | "record" | "replay";
 const layerOf = (small: Small): number => (small === "replay" ? 1 : 0);
 type Brush = readonly [number, number, number, number];
 
-/** A stage's paint on the GPU. Null until the worker has painted it. */
+/** Paint on the GPU: how it covers and what it lets through, and its relief (docs/tech.md §6.3). */
+export type Coat = { top: Texture; relief: Texture };
+
+/** A stage's paint. */
 export type StagePaint = {
-  top: Texture | null;
-  relief: Texture | null;
-  /** The paint as it was, in the box (`oldBox`) that the stroke being laid changes: what is ahead of its brush. */
-  oldTop: Texture | null;
-  oldRelief: Texture | null;
+  /** As it is; null until the worker has painted it. */
+  now: Coat | null;
+  /** As it was, in the box (`oldBox`) that the stroke being laid changes: what is ahead of its brush. */
+  old: Coat | null;
   oldBox: Box;
   brush: Brush;
 };
@@ -171,7 +173,6 @@ export type Stage = {
   tears: number[];
   pulse: number[];
   field: Field | null;
-  live: Lines | null;
   /** The ground light of each moment of the turn (docs/tech.md §6.2): kept, asked for, and the one shown. */
   lit: Lit;
   /** The turn's strokes: each one's paint once the worker has laid it, and which job asked for which. */
@@ -251,9 +252,10 @@ function firstLight(scene: Scene, at: Layout, ref: Layout, w: number, h: number)
   if (scene.kind === "over") {
     // the lights that came through, in cold white, each with its ticks
     const k = ref.cell / at.cell;
-    survivorPlaces(w, h, scene.survivors.length).forEach((p, i) => {
-      const l = scene.survivors[i];
-      if (l) drawGlyph(lines, p.x * k, p.y * k, l.id, C.out, 1.0, 300 + l.id, { ticks: l.ticks });
+    const places = survivorPlaces(w, h, scene.survivors.length);
+    scene.survivors.forEach((l, i) => {
+      const { x, y } = places[i] as { x: number; y: number };
+      drawGlyph(lines, x * k, y * k, l.id, C.out, 1.0, 300 + l.id, { ticks: l.ticks });
     });
   }
   return lines;
@@ -286,17 +288,14 @@ function freshStage(studio: Studio, scene: Scene, small: Small, at: Layout, ref:
     light: texture(studio.gl, lines.nc, lines.h, "rgb16f", lines.data, false),
     cmin: lines.cmin,
     paint: {
-      top: null,
-      relief: null,
-      oldTop: null,
-      oldRelief: null,
+      now: null,
+      old: null,
       oldBox: [0, 0, 0, 0],
       brush: NO_BRUSH,
     },
     tears: scene.kind === "night" && !studio.reduced ? tears(ref, scene.seed + 9) : NO_TEARS,
     pulse: NO_PULSE,
-    field: fieldOf(scene),
-    live: scene.kind === "night" ? lines : null,
+    field: fieldOf(scene, lines),
     lit: { grounds: new Map(), asked: new Set(), shown: null },
     strokes: { laid: new Map(), byJob: new Map() },
     turns: 0,
@@ -315,7 +314,7 @@ function freshStage(studio: Studio, scene: Scene, small: Small, at: Layout, ref:
 }
 
 /** A night's field at rest: nothing played on it yet. */
-function fieldOf(scene: Scene): Field | null {
+function fieldOf(scene: Scene, live: Lines): Field | null {
   if (scene.kind !== "night") return null;
   return {
     before: scene.night,
@@ -324,6 +323,7 @@ function fieldOf(scene: Scene): Field | null {
     cues: [],
     seed: scene.seed,
     laidOn: new Map(),
+    live,
   };
 }
 
@@ -352,15 +352,13 @@ function bareScreen(gl: GL, stage: Stage): void {
   stage.age.now = stage.age.from = stage.age.to = 0;
   const bare = new Uint8Array(ref.w * ref.h * 4);
   for (let i = 0; i < bare.length; i += 4) bare[i] = 255;
-  stage.paint.top = texture(gl, ref.w, ref.h, "rgba8", bare, true);
-  stage.paint.relief = texture(gl, ref.w, ref.h, "rgba16f", new Float32Array(ref.w * ref.h * 4), true);
+  stage.paint.now = coat(gl, ref.w, ref.h, { top: bare, relief: new Float32Array(ref.w * ref.h * 4) });
   stage.settle();
 }
 
 /** Nothing is painted at the end of a run: one texel of bare screen stands for all of it. */
 function nothingPainted(gl: GL, stage: Stage): void {
-  stage.paint.top = texture(gl, 1, 1, "rgba8", new Uint8Array([255, 0, 0, 0]), false);
-  stage.paint.relief = texture(gl, 1, 1, "rgba16f", new Float32Array(4), false);
+  stage.paint.now = coat(gl, 1, 1, { top: new Uint8Array([255, 0, 0, 0]), relief: new Float32Array(4) });
   stage.settle();
 }
 
@@ -376,14 +374,13 @@ function askPaint(studio: Studio, stage: Stage, scene: Scene, small: Small): voi
           kind: "night",
           night: scene.night,
           seed: scene.seed,
-          keep: !small || small === "replay",
-          layer: layerOf(small),
+          layer: small === false || small === "replay" ? layerOf(small) : null,
           ...place,
         }
       : { id: 0, kind: "title", ...place },
   );
-  if (scene.kind !== "night") return;
-  ask(studio, stage, scene.night, state(stage, 0).key, false);
+  if (stage.field === null || scene.kind !== "night") return;
+  ask(studio, stage, stage.field.seed, scene.night, state(stage.turns, [], 0).key, false);
   // a night shown once it is over (a run resumed between nights) will be closed soon: its picture is wanted then
   if (!small && scene.night.events.some((e) => e.t === "night-end"))
     stage.leaving = studio.picture({ night: scene.night, seed: scene.seed });
@@ -399,9 +396,7 @@ export function askSeal(studio: Studio, stage: Stage): NonNullable<Stage["seal"]
   };
 }
 
-export function ask(studio: Studio, stage: Stage, night: Night, key: string, flare: boolean): void {
-  const field = stage.field;
-  if (field === null) return;
+function ask(studio: Studio, stage: Stage, seed: number, night: Night, key: string, flare: boolean): void {
   stage.lit.asked.add(key);
   const ref = stage.ref;
   studio.post(stage, {
@@ -409,10 +404,11 @@ export function ask(studio: Studio, stage: Stage, night: Night, key: string, fla
     kind: "ground",
     key,
     night,
-    seed: field.seed,
+    seed,
     flare,
-    // a picture's marks are part of its ground; an old night watched again draws its own, moving
-    ...(stage.small ? { net: SMALL_NET, marks: stage.small !== "replay" } : {}),
+    net: stage.small ? SMALL_NET : NET,
+    // a picture's marks are part of its ground; the field, and an old night watched again, draw theirs, moving
+    marks: stage.small === "column" || stage.small === "record",
     w: ref.w,
     h: ref.h,
     ox: ref.ox,
@@ -421,12 +417,29 @@ export function ask(studio: Studio, stage: Stage, night: Night, key: string, fla
   });
 }
 
-/** A box of a stage's paint replaced from the CPU. */
-export function patch(gl: GL, stage: Stage, box: Box, paint: { top: Uint8Array; relief: Float32Array }): void {
-  if (stage.paint.top === null || stage.paint.relief === null) return;
+/** Paint as the worker sends it: `Coat`'s two pictures, on the CPU. */
+type Painted = { top: Uint8Array; relief: Float32Array };
+
+/** Paint put on the GPU. */
+const coat = (gl: GL, w: number, h: number, { top, relief }: Painted): Coat => ({
+  top: texture(gl, w, h, "rgba8", top, true),
+  relief: texture(gl, w, h, "rgba16f", relief, true),
+});
+
+/** A box of a stage's paint replaced from the CPU. The paint is there: the worker sends it before any box of it. */
+function patch(gl: GL, stage: Stage, [x0, y0, x1, y1]: Box, { top, relief }: Painted): void {
+  const now = stage.paint.now as Coat;
+  update(gl, now.top, x0, y0, x1 - x0, y1 - y0, top);
+  update(gl, now.relief, x0, y0, x1 - x0, y1 - y0, relief);
+}
+
+/** The same, keeping what the box had before it, for a brush or a knife to reveal the change along. */
+function reveal(gl: GL, stage: Stage, box: Box, before: Painted, after: Painted): void {
   const [x0, y0, x1, y1] = box;
-  update(gl, stage.paint.top, x0, y0, x1 - x0, y1 - y0, paint.top);
-  update(gl, stage.paint.relief, x0, y0, x1 - x0, y1 - y0, paint.relief);
+  if (stage.paint.old !== null) drop(gl, stage.paint.old.top, stage.paint.old.relief);
+  stage.paint.old = coat(gl, x1 - x0, y1 - y0, before);
+  stage.paint.oldBox = box;
+  patch(gl, stage, box, after);
 }
 
 /**
@@ -434,9 +447,9 @@ export function patch(gl: GL, stage: Stage, box: Box, paint: { top: Uint8Array; 
  * later. A row's paint goes on whole, and the light behind it is let through as its brush passes;
  * a cut's paint goes on whole too, with the paint as it was kept for what is still ahead of the knife.
  */
-export function layTitle(gl: GL, stage: Stage, time: number): void {
+function layTitle(gl: GL, stage: Stage, time: number): void {
   const t = stage.title;
-  if (t === null || !t.entrance || stage.paint.top === null) return;
+  if (t === null || !t.entrance) return;
   t.t0 ??= time;
   t.parts.forEach((_, i) => {
     t.seen[i] ??= time;
@@ -453,18 +466,13 @@ export function layTitle(gl: GL, stage: Stage, time: number): void {
         : (t.knife ? t.knife.at + t.knife.dur : t.last + ENTRANCE.row) + ENTRANCE.cutGap;
     if (time < due) break;
     // a part sets off when it is due, or, if the worker was late with it, when it came: a slow frame never delays it
-    const at = Math.max(due, t.seen[t.next] ?? time);
+    const at = Math.max(due, t.seen[t.next] as number);
     if (p.kind === "row") {
       patch(gl, stage, part.box, part.after);
       t.rows.set(p.row, at);
       t.first ??= p.row;
     } else {
-      const [x0, y0, x1, y1] = part.box;
-      drop(gl, stage.paint.oldTop, stage.paint.oldRelief);
-      stage.paint.oldTop = texture(gl, x1 - x0, y1 - y0, "rgba8", part.before.top, true);
-      stage.paint.oldRelief = texture(gl, x1 - x0, y1 - y0, "rgba16f", part.before.relief, true);
-      stage.paint.oldBox = part.box;
-      patch(gl, stage, part.box, part.after);
+      reveal(gl, stage, part.box, part.before, part.after);
       const cells = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) / stage.ref.cell;
       t.knife = {
         a: p.a,
@@ -497,42 +505,28 @@ export function lay(studio: Studio, stage: Stage, time: number): void {
   for (const cue of field.cues) {
     if (cue.kind !== "brush" || time < cue.at) continue;
     const laid = stage.strokes.laid.get(`${stage.turns}:${cue.e}`);
-    if (laid === undefined || !apply(studio.gl, stage, laid)) continue;
+    if (laid === undefined) continue;
+    apply(studio.gl, stage, laid);
     const p = progress(cue, time);
-    if (p === null) continue;
+    if (p === null || studio.reduced) continue; // with reduced motion a stroke appears whole
     const across = cue.segment.dir >= 2 ? 1 : 0;
-    if (studio.reduced) continue; // a stroke appears whole
-    stage.paint.brush = [p, field.laidOn.get(cue.e) ?? 0, across, (cue.segment.cells.length + 0.7) * REF];
+    stage.paint.brush = [p, field.laidOn.get(cue.e) as number, across, (cue.segment.cells.length + 0.7) * REF];
   }
   // the field being closed: its strokes go on when wanted, or as soon as they come if they come late
   const seal = stage.seal;
-  if (
-    seal?.laid &&
-    seal.from !== null &&
-    seal.started === null &&
-    time >= seal.from &&
-    apply(studio.gl, stage, seal.laid)
-  ) {
+  if (seal?.laid && seal.from !== null && seal.started === null && time >= seal.from) {
+    apply(studio.gl, stage, seal.laid);
     seal.started = time;
     for (const done of seal.done) done(time + SEALING);
     seal.done = [];
   }
 }
 
-/** Puts a stroke's paint into the textures, keeping what was there before it. False if there is no paint yet. */
-export function apply(gl: GL, stage: Stage, laid: Laid): boolean {
-  if (stage.paint.top === null || stage.paint.relief === null) return false;
-  if (laid.applied) return true;
+/** Puts a stroke's paint into the textures, once, keeping what was there before it. */
+function apply(gl: GL, stage: Stage, laid: Laid): void {
+  if (laid.applied) return;
   laid.applied = true;
-  const [x0, y0, x1, y1] = laid.box;
-  const { before, after } = laid.before;
-  drop(gl, stage.paint.oldTop, stage.paint.oldRelief);
-  stage.paint.oldTop = texture(gl, x1 - x0, y1 - y0, "rgba8", before.top, true);
-  stage.paint.oldRelief = texture(gl, x1 - x0, y1 - y0, "rgba16f", before.relief, true);
-  update(gl, stage.paint.top, x0, y0, x1 - x0, y1 - y0, after.top);
-  update(gl, stage.paint.relief, x0, y0, x1 - x0, y1 - y0, after.relief);
-  stage.paint.oldBox = laid.box;
-  return true;
+  reveal(gl, stage, laid.done.box, laid.done.before, laid.done.after);
 }
 
 /**
@@ -540,15 +534,14 @@ export function apply(gl: GL, stage: Stage, laid: Laid): boolean {
  * drawn only on the field in play (`onField`); a jolt keeps it being drawn.
  */
 export function draw(gl: GL, stage: Stage, time: number, held: Hand, onField: boolean, steady = false): void {
-  const field = stage.field,
-    live = stage.live;
-  if (field === null || live === null) return;
-  const { key, shown } = state(stage, time);
+  const field = stage.field;
+  if (field === null) return;
+  const { live } = field;
+  const { key, shown } = state(stage.turns, field.cues, time);
   const ground = stage.lit.grounds.has(key) ? key : stage.lit.shown;
   const moving = field.cues.some((c) => c.kind !== "lock" && time < c.at + c.dur + 0.5);
   if (ground === null || (!moving && !stage.redraw && ground === stage.lit.shown)) return;
-  const data = stage.lit.grounds.get(ground);
-  if (data === undefined) return;
+  const data = stage.lit.grounds.get(ground) as Float32Array; // the one shown is always kept (`forget`)
   // the ground given way to is let go once it is of a turn that is over: it will never be shown again
   const was = stage.lit.shown;
   if (was !== null && was !== ground && turnOf(was) < stage.turns) stage.lit.grounds.delete(was);
@@ -575,7 +568,7 @@ export function draw(gl: GL, stage: Stage, time: number, held: Hand, onField: bo
  */
 export function playOn(studio: Studio, stage: Stage, before: Night, events: Event[], after: Night, cues: Cue[]): void {
   const now = stage.field;
-  if (now === null) return;
+  if (now === null) throw new Error(`a turn can be played on a night, not on the ${stage.scene.kind} scene`);
   // a stroke of an earlier turn that never met its brush goes on now, as it is
   for (const laid of stage.strokes.laid.values()) apply(studio.gl, stage, laid);
   stage.strokes.laid.clear();
@@ -587,22 +580,21 @@ export function playOn(studio: Studio, stage: Stage, before: Night, events: Even
     if (e.t === "segment") laidOn.set(i, ++segments);
     if (e.t === "seed") laidOn.set(i, 0);
   });
-  stage.field = { before, events, after, cues, seed: now.seed, laidOn };
+  stage.field = { ...now, before, events, after, cues, laidOn };
   stage.redraw = true;
 
   // every ground the turn will show, asked for in the order it is needed
   const times = [...new Set(cues.flatMap((c) => [c.at, c.at + c.dur]))].sort((a, b) => a - b);
   for (const t of times) {
-    const { key, shown, flare } = state(stage, t + 1e-4);
-    if (!stage.lit.asked.has(key)) ask(studio, stage, viewOf(before, events, shown, after), key, flare);
+    const { key, shown, flare } = state(turn, cues, t + 1e-4);
+    if (!stage.lit.asked.has(key)) ask(studio, stage, now.seed, viewOf(before, events, shown, after), key, flare);
   }
   // and the paint of each stroke: a seed, or a segment with those it walls in
   events.forEach((e, i) => {
     if (e.t !== "seed" && e.t !== "segment") return;
     const walledWith: Event[] = [e];
-    for (let j = i + 1; j < events.length; j++) {
-      const next = events[j];
-      if (next?.t !== "taken") break;
+    for (const next of events.slice(i + 1)) {
+      if (next.t !== "taken") break;
       if (next.how === "walled") walledWith.push(next);
     }
     const layer = layerOf(stage.small);
@@ -621,20 +613,18 @@ export function playOn(studio: Studio, stage: Stage, before: Night, events: Even
 export function receive(gl: GL, stage: Stage, done: PaintDone): void {
   switch (done.kind) {
     case "paint":
-      if (stage.title?.entrance === true && stage.paint.top !== null) break; // its bare screen was made here
-      stage.paint.top = texture(gl, done.w, done.h, "rgba8", done.top, true);
-      stage.paint.relief = texture(gl, done.w, done.h, "rgba16f", done.relief, true);
-      // a title is ready when it can start to be laid, or, shown at rest, once all of it has come
-      if (stage.title?.entrance !== false) stage.settle();
+      if (stage.title?.entrance === true) break; // its bare screen was made here (bareScreen)
+      stage.paint.now = coat(gl, done.w, done.h, done);
+      // a title shown at rest is ready once all of it has come
+      if (stage.title === null) stage.settle();
       break;
     case "part": {
-      const title = stage.title;
-      if (title === null) break;
-      title.parts[done.index] = done;
+      const title = stage.title as Title;
+      title.parts.push(done);
       title.count = done.count;
       if (title.entrance) break; // laid when its moment comes (layTitle)
       patch(gl, stage, done.box, done.after);
-      if (title.parts.filter(Boolean).length === done.count) stage.settle();
+      if (title.parts.length === done.count) stage.settle();
       break;
     }
     case "ground": {
@@ -647,14 +637,14 @@ export function receive(gl: GL, stage: Stage, done: PaintDone): void {
       break;
     }
     case "lay": {
-      const laid: Laid = { box: done.box, before: done, applied: false };
+      const laid: Laid = { done, applied: false };
       if (stage.seal?.job === done.id) stage.seal.laid = laid;
       const key = stage.strokes.byJob.get(done.id);
       if (key === undefined) break;
       // a stroke of a turn already over goes on now, as it comes: the worker answers in the order it was asked, so this
       // is before any stroke of the turns since (kept for a later turn, it would go on over theirs)
-      if (turnOf(key) < stage.turns && apply(gl, stage, laid)) break;
-      stage.strokes.laid.set(key, laid);
+      if (turnOf(key) < stage.turns) apply(gl, stage, laid);
+      else stage.strokes.laid.set(key, laid);
       break;
     }
   }
@@ -668,7 +658,8 @@ export function age(stage: Stage, time: number): void {
 
 /** A stage let go of: its textures, any answer still to come for it, and whatever waited for it to be ready. */
 export function dispose(gl: GL, stage: Stage): void {
-  drop(gl, stage.light, stage.paint.top, stage.paint.relief, stage.paint.oldTop, stage.paint.oldRelief);
+  drop(gl, stage.light);
+  for (const each of [stage.paint.now, stage.paint.old]) if (each !== null) drop(gl, each.top, each.relief);
   stage.jobs.clear();
   stage.abandon();
 }
@@ -676,7 +667,7 @@ export function dispose(gl: GL, stage: Stage): void {
 /** Where each living light is, at the reference scale, and how long its pulse: x, y, seconds, 1 if it is there. */
 function pulses(living: Living[]): number[] {
   const out = [...NO_PULSE];
-  for (const l of living) out.splice(l.light * 4, 4, Math.round(l.x), Math.round(l.y), PULSE[l.light] ?? 10, 1);
+  for (const l of living) out.splice(l.light * 4, 4, Math.round(l.x), Math.round(l.y), PULSE[l.light] as number, 1);
   return out;
 }
 
@@ -694,10 +685,9 @@ function tears(ref: Layout, seed: number): number[] {
   return out;
 }
 
-/** Which of the turn's events are in the picture at `time`, and so which ground is shown. */
-export function state(stage: Stage, time: number): { key: string; shown: Set<number>; flare: boolean } {
+/** Which of a turn's events are in the picture at `time`, by its cues, and so which ground is shown. */
+function state(turn: number, cues: readonly Cue[], time: number): { key: string; shown: Set<number>; flare: boolean } {
   const shown = new Set<number>();
-  const cues = stage.field?.cues ?? [];
   for (const c of cues) if (c.kind === "commit" && c.at <= time) for (const e of c.events) shown.add(e);
   // the lines of a segment burn at full from its flare until its brush has passed
   const flare = cues.some(
@@ -706,7 +696,7 @@ export function state(stage: Stage, time: number): { key: string; shown: Set<num
   );
   // the turn is part of the key: the events' indices start again at 0 every turn, and the grounds are kept per turn
   const events = [...shown].sort((a, b) => a - b).join(",");
-  return { key: `${stage.turns}:${events}|${flare ? 1 : 0}`, shown, flare };
+  return { key: `${turn}:${events}|${flare ? 1 : 0}`, shown, flare };
 }
 
 /** The turn a ground's key belongs to. */
@@ -719,5 +709,5 @@ const turnOf = (key: string): number => Number(key.slice(0, key.indexOf(":")));
 function forget(stage: Stage): void {
   for (const key of stage.lit.grounds.keys())
     if (key !== stage.lit.shown && turnOf(key) < stage.turns) stage.lit.grounds.delete(key);
-  for (const key of stage.lit.asked) if (turnOf(key) < stage.turns) stage.lit.asked.delete(key);
+  stage.lit.asked.clear(); // each of them for a turn before this one
 }

@@ -140,7 +140,7 @@ export class App {
       this.#where = "over";
       if (cutShort) {
         this.#sound.begin(run, true);
-        this.#sound.over(survivorsOf(run));
+        this.#sound.over(survivorsOf(run), 0);
       }
     } else {
       void this.#screen.show(nightScene(run, run.night));
@@ -178,7 +178,7 @@ export class App {
     }
     if (this.#where !== "night" || this.#run === null || locked(this.#cues, now)) return false;
     if (this.#run.phase !== "night") {
-      this.#onward();
+      this.#onward(this.#run);
       return true;
     }
     return this.#hands.press(id, at, now, reach);
@@ -213,8 +213,9 @@ export class App {
     if (this.#where !== "night" || this.#run === null) return along();
     if (locked(this.#cues, now)) return along();
     if (this.#run.phase !== "night") {
-      if (name === "Enter" || name === " ") this.#onward();
-      return along() || true;
+      if (name === "Enter" || name === " ") this.#onward(this.#run);
+      else along();
+      return true;
     }
     return this.#hands.key(name, now) || along();
   }
@@ -243,47 +244,39 @@ export class App {
   tick(): void {
     const now = App.#now();
     const run = this.#run;
-    const open =
-      this.#where === "night" &&
-      run !== null &&
-      run.phase === "night" &&
-      !locked(this.#cues, now) &&
-      !this.#screen.away;
-    if (open !== this.#open) {
-      this.#open = open;
-      this.#hands.set(open && run !== null ? run.night : null);
-      if (open) this.#touched = Math.max(this.#touched, now);
+    const night =
+      this.#where === "night" && run?.phase === "night" && !locked(this.#cues, now) && !this.#screen.away
+        ? run.night
+        : null;
+    if ((night !== null) !== this.#open) {
+      this.#open = night !== null;
+      this.#hands.set(night);
+      if (night !== null) this.#touched = Math.max(this.#touched, now);
     }
-    this.#hint(now, open);
-    if (open) this.#hands.tick(now);
-    // the score's tape wear follows the wall: the share of the field under paint
-    const wall = run?.night.wall ?? "";
-    this.#sound.frame({ cover: wall.length ? (wall.split("1").length - 1) / wall.length : 0 });
+    this.#hint(now, night);
+    if (night !== null) this.#hands.tick(now);
+    this.#sound.frame({ cover: run === null ? 0 : coverOf(run.night) });
     // a finished night stays for its hold, and then the next comes by itself; after the last, the run's frames come
     // together
     if (this.#where === "night" && run !== null && !locked(this.#cues, now)) {
-      if (run.phase === "between") this.#onward();
+      if (run.phase === "between") this.#onward(run);
       else if (run.phase === "over") void this.#finish(run, true);
     }
   }
 
   /**
    * The first run's hint: left untouched for 8.8 s with the field open, a faint afterimage shows a light sliding out
-   * through a gate, and fades; every three seconds, until a light has once been flicked.
+   * through a gate, and fades; every three seconds, until a light has once been flicked. `night`: the night in play,
+   * if the field is open.
    */
-  #hint(now: number, open: boolean): void {
+  #hint(now: number, night: Night | null): void {
     const idle = now - this.#touched - HINT_AFTER;
-    const run = this.#run;
-    const show =
-      open && run !== null && idle >= 0 && this.#hand.lifted === null && this.#hand.ghost === null && !this.#taught;
-    const p = show ? (idle % HINT_EVERY) / HINT_SHOWN : 2;
-    const flick = show && run !== null && p <= 1 ? flicks(run.night).find((f) => f.out) : undefined;
-    const was = this.#hand.hint ?? null;
-    if (flick === undefined) {
-      if (was !== null) this.#screen.held((this.#hand = { ...this.#hand, hint: null }));
-      return;
-    }
-    this.#screen.held((this.#hand = { ...this.#hand, hint: { flick, p } }));
+    const p = (idle % HINT_EVERY) / HINT_SHOWN;
+    const wanted = night !== null && idle >= 0 && p <= 1 && this.#hand.lifted === null && !this.#taught;
+    const flick = wanted ? flicks(night).find((f) => f.out) : undefined;
+    if (flick === undefined && this.#hand.hint === null) return;
+    this.#hand = { ...this.#hand, hint: flick === undefined ? null : { flick, p } };
+    this.#screen.held(this.#hand);
   }
 
   // ---------- the run ----------
@@ -301,7 +294,7 @@ export class App {
     const { run, events } = newRun(seed);
     saveRun(run);
     this.#sound.begin(run, false);
-    await this.#advance(run, events, { close: after, cross: false, pass: !after });
+    await this.#advance(run, events, { close: after, cross: false });
   }
 
   /** The run that was left, at rest: its field comes on line by line, down to the traces. */
@@ -352,10 +345,11 @@ export class App {
 
   /**
    * A night being set up. The field on the screen is closed by the wall, row by row; after a short pause on black the
-   * new field's lines come on one by one; those who got out of the last night cross into it;
-   * then its seed is laid and its traces appear. Input is refused while it happens.
+   * new field's lines come on one by one; those who got out of the last night cross into it; then its seed is laid and
+   * its traces appear. From the title there is no field to close: the new one is reached by the pass, and its night is
+   * set up once the view arrives. Input is refused while it happens.
    */
-  async #advance(run: Run, events: Event[], how: { close: boolean; cross: boolean; pass?: boolean }): Promise<void> {
+  async #advance(run: Run, events: Event[], how: { close: boolean; cross: boolean }): Promise<void> {
     const generation = this.#generation;
     this.#where = "setting";
     this.#run = run;
@@ -366,38 +360,34 @@ export class App {
     const [shut] = await Promise.all([closed, this.#screen.prepare(scene)]);
     if (generation !== this.#generation) return;
     const swap = Math.max(App.#now(), how.close ? shut + TIME.dark : now);
-    // from the title the field is reached by the pass, and its night is set up once the view arrives
-    if (how.pass === true) this.#screen.pass(TIME.travel);
+    if (!how.close) this.#screen.pass(TIME.travel);
     // with no lights crossing from the last field, the new one is set up after part of its coming on
-    const start = swap + (how.pass === true ? TIME.travel + TIME.arrival : TIME.swap * (how.cross ? 1 : 0.6));
+    const start = swap + (how.close ? TIME.swap * (how.cross ? 1 : 0.6) : TIME.travel + TIME.arrival);
     this.#sound.open(swap);
     this.#cue([{ at: now, dur: start - now, lock: true, kind: "lock" }, ...schedule(events, start)]);
     this.#screen.enter(scene.night, events, run.night, this.#cues, swap, how.cross);
     this.#where = "night";
   }
 
+  /** The hand's action, on the night it was given: it has one only while the field is open, and gives only legal moves. */
   #act(action: Action): void {
-    const run = this.#run;
-    const now = App.#now();
-    if (run === null || locked(this.#cues, now)) return; // a press during the wall's move is dropped, not queued
+    const run = this.#run as Run;
     const done = step(run, action);
-    if (done.events.length === 0) return;
     if (action.t === "flick") {
       flicked();
       this.#taught = true;
     }
     saveRun(done.run);
     this.#run = done.run;
-    this.#cue(schedule(done.events, now));
+    this.#cue(schedule(done.events, App.#now()));
     this.#screen.play(run.night, done.events, done.run.night, this.#cues);
     this.#open = false;
     this.#hands.set(null);
   }
 
-  /** On from a finished night: the next one, by itself. A press on a finished night is taken and does nothing more. */
-  #onward(): void {
-    const run = this.#run;
-    if (run?.phase !== "between" || this.#where !== "night") return;
+  /** On from a finished night to the next one, by itself or at a press. The run's last has none: `tick` ends the run. */
+  #onward(run: Run): void {
+    if (run.phase !== "between") return;
     const done = step(run, { t: "next" });
     saveRun(done.run);
     void this.#advance(done.run, done.events, { close: true, cross: true });
@@ -406,6 +396,9 @@ export class App {
 
 /** The picture's seed for a night: every random detail of its look comes from the run. */
 const look = (seed: string, n: number): number => (fnv(`${seed}/${n}/look`) % 9000) + 1000;
+
+/** The share of the field under paint: the score's tape wears as the wall grows. */
+const coverOf = ({ wall }: Night): number => (wall.split("1").length - 1) / wall.length;
 
 /** Each earlier run as the screen shows it, once replayed: by its seed and moves. */
 const replayed = new Map<string, Earlier>();

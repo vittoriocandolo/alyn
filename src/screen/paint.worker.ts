@@ -14,16 +14,16 @@ export type PaintJob = { id: number } & (
   | ({ kind: "title" } & Place)
   /**
    * A night's paint, kept as `layer` for the strokes to come (0: the field; 1: an old night being watched again).
-   * `keep: false` paints it without keeping it: a finished night, in small.
+   * `null` paints it without keeping it: a finished night, in small.
    */
-  | ({ kind: "night"; night: Night; seed: number; keep?: boolean; layer?: number } & Place)
+  | ({ kind: "night"; night: Night; seed: number; layer: number | null } & Place)
   /** Lay these events (a segment or a seed, and those it walls in) onto the night kept as `layer`. */
-  | { kind: "lay"; events: Event[]; layer?: number }
+  | { kind: "lay"; events: Event[]; layer: number }
   /** The night is over: close the whole field over the night kept as `layer`. */
-  | { kind: "seal"; layer?: number }
+  | { kind: "seal"; layer: number }
   /**
-   * The ground light of this view of a night. A finished night drawn in small has its marks in it too, and its open
-   * ground at `net` (half strength, so that the paint still reads at that size).
+   * The ground light of this view of a night, its open ground lifted by `net`. A finished night drawn in small has its
+   * marks in it too.
    */
   | ({
       kind: "ground";
@@ -31,8 +31,8 @@ export type PaintJob = { id: number } & (
       night: Night;
       seed: number;
       flare: boolean;
-      net?: number;
-      marks?: boolean;
+      net: number;
+      marks: boolean;
     } & Place)
 );
 
@@ -51,7 +51,6 @@ export type PaintDone = { id: number } & (
    */
   | {
       kind: "part";
-      index: number;
       count: number;
       part:
         | { kind: "row"; row: number; flip: boolean }
@@ -74,18 +73,11 @@ const kept = new Map<number, WallLayer>();
  * The paint kept as `layer`. A stage asks to lay strokes only on a night it asked to be kept first, and the worker
  * answers in order: a layer that was not kept is an error, and the screen stops on it (Screen's `failed`).
  */
-function keptAs(layer = 0): WallLayer {
+function keptAs(layer: number): WallLayer {
   const found = kept.get(layer);
   if (found === undefined) throw new Error(`no night's paint is kept as layer ${layer}`);
   return found;
 }
-
-const union = (a: Box | null, b: Box | null): Box | null =>
-  a === null
-    ? b
-    : b === null
-      ? a
-      : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
 addEventListener("message", (event: MessageEvent<PaintJob>) => {
   const job = event.data;
@@ -135,7 +127,7 @@ function paintTitle(job: Job<"title">): void {
     relief = paint.relief.slice();
   send({ id: job.id, kind: "paint", w: job.w, h: job.h, top, relief }, [top.buffer, relief.buffer]);
   const parts = titleParts(paint, job.ox, job.oy, job.cell);
-  parts.forEach((p, index) => {
+  for (const p of parts) {
     const before = cut(paint, p.box);
     p.lay(paint);
     const after = cut(paint, p.box);
@@ -143,20 +135,20 @@ function paintTitle(job: Job<"title">): void {
       p.kind === "row"
         ? { kind: "row" as const, row: p.row, flip: p.flip }
         : { kind: "cut" as const, a: p.a, b: p.b, width: p.width };
-    send({ id: job.id, kind: "part", index, count: parts.length, part, box: p.box, before, after }, [
+    send({ id: job.id, kind: "part", count: parts.length, part, box: p.box, before, after }, [
       before.top.buffer,
       before.relief.buffer,
       after.top.buffer,
       after.relief.buffer,
     ]);
-  });
+  }
 }
 
 /** A night's whole wall, kept (if asked) for the strokes still to come. */
 function paintNight(job: Job<"night">): void {
   const paint = new Paint(job.w, job.h);
   const layer = paintWall(paint, job.night, job.ox, job.oy, job.cell, job.seed);
-  if (job.keep !== false) kept.set(job.layer ?? 0, layer);
+  if (job.layer !== null) kept.set(job.layer, layer);
   const top = paint.top.slice(),
     relief = paint.relief.slice();
   send({ id: job.id, kind: "paint", w: job.w, h: job.h, top, relief }, [top.buffer, relief.buffer]);
@@ -165,7 +157,7 @@ function paintNight(job: Job<"night">): void {
 /** A turn's strokes, laid on the kept wall: the box they change, before and after. */
 function layStrokes(job: Job<"lay">): void {
   const layer = keptAs(job.layer);
-  const box = job.events.map((e) => layer.reach(e)).reduce(union, null);
+  const box = layer.reach(job.events);
   if (box === null) throw new Error("strokes asked for with nothing in them to lay");
   changed(job.id, layer.paint, box, () => {
     for (const e of job.events) layer.lay(e);
@@ -183,7 +175,7 @@ function sealField(job: Job<"seal">): void {
 /** A night's ground light at one moment of a turn (and, for a picture, its marks). */
 function drawLight(job: Job<"ground">): void {
   const lines = new Lines(job.w, job.h, job.ox, job.oy, job.cell);
-  drawGround(lines, job.night, job.seed, { under: true, net: job.net ?? 1.5, flare: job.flare });
-  if (job.marks === true) drawMarks(lines, job.night, job.seed);
+  drawGround(lines, job.night, job.seed, { net: job.net, flare: job.flare });
+  if (job.marks) drawMarks(lines, job.night, job.seed);
   send({ id: job.id, kind: "ground", key: job.key, light: lines.data }, [lines.data.buffer]);
 }

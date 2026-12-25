@@ -13,13 +13,12 @@ export function viewOf(before: Night, events: readonly Event[], shown: ReadonlyS
   const lights = new Map<number, Light>(before.lights.map((l) => [l.id, { ...l }]));
   let traces: Segment[] = before.traces.map((t) => ({ cells: t.cells, dir: t.dir }));
   const ended = added.some((e) => e.t === "night-end");
+  const ticksAfter = (id: number): number => (after.lights.find((l) => l.id === id) as Light).ticks;
   for (const e of added)
     switch (e.t) {
-      case "arrive": {
-        const ticks = after.lights.find((l) => l.id === e.light)?.ticks ?? 0;
-        lights.set(e.light, { id: e.light, fate: "field", at: e.cell, ticks });
+      case "arrive":
+        lights.set(e.light, { id: e.light, fate: "field", at: e.cell, ticks: ticksAfter(e.light) });
         break;
-      }
       case "seed":
         wall[e.cell] = "1";
         break;
@@ -31,13 +30,13 @@ export function viewOf(before: Night, events: readonly Event[], shown: ReadonlyS
         traces = traces.slice(1);
         break;
       case "slide": {
-        const l = lights.get(e.light);
-        if (l) [l.fate, l.at] = e.out ? ["out", null] : ["field", e.to];
+        const l = lights.get(e.light) as Light;
+        [l.fate, l.at] = e.out ? ["out", null] : ["field", e.to];
         break;
       }
       case "taken": {
-        const l = lights.get(e.light);
-        if (l) [l.fate, l.at] = ["taken", e.cell];
+        const l = lights.get(e.light) as Light;
+        [l.fate, l.at] = ["taken", e.cell];
         break;
       }
       case "night-end":
@@ -46,14 +45,15 @@ export function viewOf(before: Night, events: readonly Event[], shown: ReadonlyS
       case "wait":
         break;
     }
-  // ticks are gained as the night ends
-  const ticks = (l: Light): number => (ended ? (after.lights.find((x) => x.id === l.id)?.ticks ?? l.ticks) : l.ticks);
   return {
     n: after.n,
     wall: wall.join(""),
     gates: after.gates,
     traces,
-    lights: [...lights.values()].sort((a, b) => a.id - b.id).map((l) => ({ ...l, ticks: ticks(l) })),
+    // ticks are gained as the night ends
+    lights: [...lights.values()]
+      .sort((a, b) => a.id - b.id)
+      .map((l) => ({ ...l, ticks: ended ? ticksAfter(l.id) : l.ticks })),
     events: all,
   };
 }

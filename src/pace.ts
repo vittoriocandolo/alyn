@@ -42,7 +42,7 @@ export class Pace {
 
   /** The pixel budget for the drawing buffer now. */
   get budget(): number {
-    return BUDGETS[this.step] ?? BUDGETS[0];
+    return BUDGETS[this.step] as number;
   }
 
   /**
@@ -59,7 +59,7 @@ export class Pace {
     this.#gaps.push(gap);
     if (this.#gaps.length < WINDOW) return false;
     const sorted = [...this.#gaps].sort((a, b) => a - b);
-    const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    const median = sorted[Math.floor(sorted.length / 2)] as number;
     this.#gaps = [];
     if (median > SLOW) {
       this.#fastWindows = 0;
@@ -88,8 +88,8 @@ export class Pace {
   /**
    * Something other than drawing will take time now (a resize, a scene being made): the next frames are not counted.
    */
-  quiet(now: number, seconds = SETTLE): void {
-    this.#quietUntil = Math.max(this.#quietUntil, now + seconds);
+  quiet(now: number): void {
+    this.#quietUntil = Math.max(this.#quietUntil, now + SETTLE);
     this.#gaps = [];
   }
 }

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // docs/tech.md §5: the schedule, without a browser.
 import { expect, test } from "vite-plus/test";
-import { TIME, locked, schedule } from "../../src/director/director.ts";
+import { TIME, locked, progress, schedule } from "../../src/director/director.ts";
+import type { Cue } from "../../src/director/director.ts";
 import type { Event } from "../../src/core/types.ts";
 
 const seg = (cells: number[]): Event => ({ t: "segment", segment: { cells, dir: 3 } });
@@ -75,4 +76,29 @@ test("the end of a night holds for two seconds", () => {
   const cues = schedule([{ t: "wait" }, seg([4, 5]), { t: "night-end", out: [] }], 0);
   expect(cues.find((c) => c.kind === "hold")?.dur).toBe(TIME.hold);
   expect(u).toBeGreaterThan(TIME.hold);
+});
+
+test("a gate closed, and the end of the run, are in the picture once the brush has passed", () => {
+  const events: Event[] = [
+    { t: "wait" },
+    seg([4, 5]),
+    { t: "closed", gate: { side: 0, cell: 4 } },
+    { t: "run-end", survivors: [] },
+  ];
+  const cues = schedule(events, 0);
+  const shownAt = (i: number): number => cues.find((c) => c.kind === "commit" && c.events.includes(i))?.at ?? -1;
+  expect([shownAt(2), shownAt(3)]).toEqual([TIME.flare + TIME.brush, TIME.flare + TIME.brush]);
+});
+
+test("how far through a cue a moment is: null before and after it, and all of one that takes no time", () => {
+  const cue: Cue = { at: 2, dur: 4, lock: false, kind: "commit", events: [] };
+  expect([1, 2, 3, 6, 7].map((t) => progress(cue, t))).toEqual([null, 0, 0.25, 1, null]);
+  expect(progress({ ...cue, dur: 0 }, 2)).toBe(1);
+});
+
+test("a seed laid with no light arriving is laid at once, and after arrivals once a short gap has passed", () => {
+  const seedAt = (events: Event[]): number => schedule(events, 0).find((c) => c.kind === "brush")?.at ?? -1;
+  expect(seedAt([{ t: "seed", cell: 4 }])).toBe(0);
+  const arrive: Event = { t: "arrive", light: 0, cell: 1 };
+  expect(seedAt([arrive, { t: "seed", cell: 4 }])).toBeCloseTo(2 * TIME.arrive + TIME.seedGap);
 });

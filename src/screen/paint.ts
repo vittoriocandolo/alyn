@@ -5,6 +5,7 @@
 // build and the reference renderer (tools/reference) both run this file.
 import type { Cell, Dir, Event, Night, Segment } from "../core/types.ts";
 import { COLS, DIRS, H, MARKS, W } from "./data.ts";
+import type { Dab } from "./data.ts";
 import { cellCentre } from "./layout.ts";
 import { clamp, fbm, hash, mix, smoothstep, vnoise } from "./noise.ts";
 
@@ -384,17 +385,16 @@ export class WallLayer {
     paint.clip = [0, 0, paint.w, paint.h];
   }
 
-  /** The box, in pixels, that laying this event can change: its cells and one cell around them, inside the field. */
-  reach(e: Event): Box | null {
-    const cells =
-      e.t === "seed"
-        ? [e.cell]
-        : e.t === "segment"
-          ? e.segment.cells
-          : e.t === "taken" && e.how === "walled"
-            ? [e.cell]
-            : null;
-    if (cells === null) return null;
+  /**
+   * The box, in pixels, that laying these events can change: their cells and one cell around them, inside the field.
+   * Null if they lay nothing.
+   */
+  reach(events: readonly Event[]): Box | null {
+    const cells = events.flatMap((e) => {
+      if (e.t === "segment") return e.segment.cells;
+      return e.t === "seed" || (e.t === "taken" && e.how === "walled") ? [e.cell] : [];
+    });
+    if (cells.length === 0) return null;
     const xs = cells.map((c) => c % W),
       ys = cells.map((c) => (c / W) | 0);
     const ox = this.#ox,
@@ -464,8 +464,8 @@ export class WallLayer {
       age = total - 1 - k,
       sd = seed + 1000 + k * 37;
     const [dx, dy] = DIRS[segment.dir];
-    const first = cells[0] ?? 0,
-      last = cells.at(-1) ?? 0;
+    const first = cells[0] as Cell,
+      last = cells.at(-1) as Cell;
     const nx = (last % W) + dx,
       ny = ((last / W) | 0) + dy;
     const open = nx >= 0 && ny >= 0 && nx < W && ny < H && !wall[ny * W + nx];
@@ -502,7 +502,7 @@ export class WallLayer {
       seed = this.#seed;
     const cx = this.#X(at),
       cy = this.#Y(at);
-    for (const [mx, my, deg, len, wid] of MARKS[light] ?? []) {
+    for (const [mx, my, deg, len, wid] of MARKS[light] as readonly Dab[]) {
       const a = (deg * Math.PI) / 180,
         ca = Math.cos(a),
         sa = Math.sin(a),

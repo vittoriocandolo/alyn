@@ -13,10 +13,8 @@ export const HOLD = 0.35;
 /** A point on the field, in cells: x 0..W and y 0..H inside it. */
 export type Point = { x: number; y: number };
 
-type State =
-  | { t: "idle" }
-  | { t: "lifted"; light: number; from: Point | null; dir: Dir | null; ghost: Flick | null }
-  | { t: "holding"; since: number; by: "pointer" | "key" };
+type Lifted = { t: "lifted"; light: number; from: Point | null; dir: Dir | null; ghost: Flick | null };
+type State = { t: "idle" } | Lifted | { t: "holding"; since: number; by: "pointer" | "key" };
 
 const cellOf = (p: Point): Cell | null =>
   p.x >= 0 && p.y >= 0 && p.x < W && p.y < H ? Math.floor(p.y) * W + Math.floor(p.x) : null;
@@ -69,10 +67,6 @@ export class Hands {
     this.#publish(0);
   }
 
-  get holding(): boolean {
-    return this.#state.t !== "idle";
-  }
-
   // ---------- the pointer ----------
 
   /**
@@ -119,7 +113,7 @@ export class Hands {
             : dy < 0
               ? 0
               : 1;
-      this.#aim(s.light, dir, now);
+      this.#aim(s, dir, now);
     }
     if (s.t === "holding") {
       const c = cellOf(at);
@@ -151,15 +145,15 @@ export class Hands {
       return light !== undefined;
     }
     if (name === "Tab") {
-      if (field.length === 0) return false;
       const k = s.t === "lifted" ? field.findIndex((l) => l.id === s.light) : -1;
-      this.#lift((field[(k + 1) % field.length] ?? field[0])?.id ?? 0, now);
-      return true;
+      const next = field[k + 1] ?? field[0];
+      if (next) this.#lift(next.id, now);
+      return next !== undefined;
     }
     if (s.t === "lifted") {
       const dir = ({ ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3 } as const)[name as "ArrowUp"];
       if (dir !== undefined) {
-        this.#aim(s.light, dir, now);
+        this.#aim(s, dir, now);
         return true;
       }
       if (name === "Enter") {
@@ -202,11 +196,10 @@ export class Hands {
     this.#publish(now);
   }
 
-  #aim(light: number, dir: Dir | null, now: number): void {
-    const night = this.#night;
-    if (night === null || this.#state.t !== "lifted") return;
-    const ghost = dir === null ? null : (flicks(night).find((f) => f.light === light && f.dir === dir) ?? null);
-    this.#state = { ...this.#state, dir, ghost };
+  #aim(lifted: Lifted, dir: Dir | null, now: number): void {
+    const night = this.#night as Night; // whatever is held is put down when the night goes (`set`)
+    const ghost = flicks(night).find((f) => f.light === lifted.light && f.dir === dir) ?? null;
+    this.#state = { ...lifted, dir, ghost };
     this.#publish(now);
   }
 

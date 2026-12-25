@@ -38,7 +38,7 @@ export function setUp(
     if (gates === null) continue;
     const lights = placeLights(s, starters, seeds, gates);
     if (lights === null) continue;
-    return withTraces(n, r, rng.wall, seeds, gates, lights);
+    return withTraces(n, rng.wall, seeds, gates, lights);
   }
   throw new Error(`night ${n} cannot be set up: after ${ATTEMPTS} tries its table (data/nights.json) leaves no room`);
 }
@@ -91,26 +91,23 @@ function placeLights(
   gates: readonly Gate[],
 ): { light: Light; at: Cell }[] | null {
   const placed: { light: Light; at: Cell }[] = [];
-  const ids = starters.map((l) => l.id).sort((a, b) => a - b);
-  for (let k = 0; k < TRIES && placed.length < ids.length; k++) {
+  const inOrder = [...starters].sort((a, b) => a.id - b.id);
+  for (let k = 0; k < TRIES && placed.length < inOrder.length; k++) {
     const x = s.int(W),
       y = s.int(H),
       c = cell(x, y);
     if (gates.some((g) => g.cell === c) || placed.some((p) => p.at === c)) continue;
     const touches = (seed: Cell): boolean => Math.abs((seed % W) - x) <= 1 && Math.abs(Math.floor(seed / W) - y) <= 1;
     if (seeds.some(touches)) continue;
-    const id = ids[placed.length];
-    if (id === undefined) throw new Error("a light was placed beyond those that start the night");
-    const ticks = starters.find((l) => l.id === id)?.ticks ?? 0;
+    const { id, ticks } = inOrder[placed.length] as Light;
     placed.push({ light: { id, fate: "field", at: c, ticks }, at: c });
   }
-  return placed.length < ids.length ? null : placed;
+  return placed.length < inOrder.length ? null : placed;
 }
 
 /** 4. Two traces; the first may not lie on a light. The night, and the events that set it up. */
 function withTraces(
   n: number,
-  r: NightRule,
   wallRng: Stream,
   seeds: readonly Cell[],
   gates: Gate[],
@@ -123,12 +120,7 @@ function withTraces(
     ...placed.map((p): Event => ({ t: "arrive", light: p.light.id, cell: p.at })),
     ...seeds.map((c): Event => ({ t: "seed", cell: c })),
   ];
-  for (const spare of [true, false]) {
-    const made = makeTrace(board, r.length, reach(board, r.reach), wallRng, spare);
-    if (made === null) continue;
-    board.traces.push(made);
-    events.push({ t: "trace", segment: made });
-  }
+  for (const spare of [true, false]) events.push(...announce(board, wallRng, spare));
   return { night: freeze(board, events), events };
 }
 
@@ -141,10 +133,18 @@ const freeze = (board: Board, events: Event[]): Night => ({
   events,
 });
 
+/** A new trace after those there are, and its event; nothing once the field has no room for one (docs/tech.md §3.5). */
+function announce(board: Board, wall: Stream, spareLights: boolean): Event[] {
+  const r = rule(board.n);
+  const made = makeTrace(board, r.length, reach(board, r.reach), wall, spareLights);
+  if (made === null) return [];
+  board.traces.push(made);
+  return [{ t: "trace", segment: made }];
+}
+
 /** The wall's move (docs/tech.md §3.3, step 2): raise the first trace, take who it takes, announce the next. */
 export function wallMove(board: Board, wall: Stream | null): Event[] {
   const events: Event[] = [];
-  const r = rule(board.n);
   const raised = board.traces.shift();
   if (raised !== undefined) {
     events.push({ t: "segment", segment: raised });
@@ -161,13 +161,7 @@ export function wallMove(board: Board, wall: Stream | null): Event[] {
       l.fate = "taken";
       events.push({ t: "taken", light: l.id, cell: l.at, how: "cut" });
     }
-  if (wall !== null) {
-    const made = makeTrace(board, r.length, reach(board, r.reach), wall, false);
-    if (made !== null) {
-      board.traces.push(made);
-      events.push({ t: "trace", segment: made });
-    }
-  }
+  if (wall !== null) events.push(...announce(board, wall, false));
   return events;
 }
 
@@ -261,12 +255,13 @@ export const readable = (moves: string): boolean => /^[a-tw.]*$/.test(moves); //
 /** The lights that are out of this run's night, by id: at the end of a run, those who came through. */
 export const survivorsOf = (run: Run): number[] => run.night.lights.filter((l) => l.fate === "out").map((l) => l.id);
 
-/** A whole run again, from its record entry. */
+/** A whole run again, from its record entry; an error if a letter of its moves stands for no action. */
 export function replay(seed: string, moves: string): Run {
   let { run } = newRun(seed);
   for (const ch of moves) {
     const action = decode(ch);
-    if (action !== null) run = step(run, action).run;
+    if (action === null) throw new Error(`"${ch}" is not a move: a letter from a to t, w or . is`);
+    run = step(run, action).run;
   }
   return run;
 }

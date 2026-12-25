@@ -9,25 +9,19 @@ import { drop, pass, program, target } from "./gl.ts";
 import type { GL, Program, Target, Texture } from "./gl.ts";
 import { BLUR, CUT, DEVELOP, FRINGE, HALVE } from "./shaders.ts";
 
+type Three = readonly [Target, Target, Target];
+
 /** The full-size targets a picture is drawn through, and three at each of four halvings. */
-export type Targets = {
-  full: readonly [Target, Target, Target];
-  levels: readonly (readonly [Target, Target, Target])[];
-};
+export type Targets = { full: Three; levels: readonly [Three, Three, Three, Three] };
 
 /** The full-size targets for a picture of this size, and three at each of four halvings. */
 export function targets(gl: GL, w: number, h: number): Targets {
-  const three = (tw: number, th: number): [Target, Target, Target] => [
-    target(gl, tw, th),
-    target(gl, tw, th),
-    target(gl, tw, th),
-  ];
-  return {
-    full: three(w, h),
-    levels: [1, 2, 3, 4].map((level) =>
-      three(Math.max(1, Math.round(w / 2 ** level)), Math.max(1, Math.round(h / 2 ** level))),
-    ),
+  const halved = (times: number): Three => {
+    const tw = Math.max(1, Math.round(w / 2 ** times)),
+      th = Math.max(1, Math.round(h / 2 ** times));
+    return [target(gl, tw, th), target(gl, tw, th), target(gl, tw, th)];
   };
+  return { full: halved(0), levels: [halved(1), halved(2), halved(3), halved(4)] };
 }
 export function dropTargets(gl: GL, t: Targets): void {
   drop(gl, ...t.full, ...t.levels.flat());
@@ -42,14 +36,8 @@ export const width = (variance: number, level: number): number => {
   return Math.sqrt(Math.max(0.01, variance - added)) / step;
 };
 type Bloom = { radius: number; weight: number };
-/** The three widths of bloom (data/display.json), refused if there are not three. */
-function threeBlooms(widths: readonly Bloom[]): readonly [Bloom, Bloom, Bloom] {
-  const [near, mid, far] = widths;
-  if (widths.length !== 3 || !near || !mid || !far)
-    throw new Error(`display.json: bloom needs three widths, found ${widths.length}`);
-  return [near, mid, far];
-}
-const [BLOOM1, BLOOM2, BLOOM3] = threeBlooms(display.bloom);
+/** The three widths of bloom. */
+const [BLOOM1, BLOOM2, BLOOM3] = display.bloom as [Bloom, Bloom, Bloom];
 
 /** How one frame is developed. */
 export type Exposure = {
@@ -95,7 +83,6 @@ export class Lens {
     const [a, b, c] = t.full;
     const { w, h } = b;
     const [halves, quarters, eighths, sixteenths] = t.levels;
-    if (!halves || !quarters || !eighths || !sixteenths) return;
     const [h0, h1, h2] = halves,
       [q0, q1, q2] = quarters,
       [e0] = eighths,

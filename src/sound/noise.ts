@@ -36,7 +36,7 @@ export function noises(ctx: BaseAudioContext): Noises {
       p[i] = v;
       most = Math.max(most, Math.abs(v));
     }
-    for (let i = 0; i < n; i++) p[i] = (p[i] ?? 0) / most;
+    for (let i = 0; i < n; i++) p[i] = (p[i] as number) / most;
   }
   return { white, pink };
 }

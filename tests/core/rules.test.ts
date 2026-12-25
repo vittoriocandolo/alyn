@@ -435,15 +435,62 @@ test("a move's letter is exactly one known letter; anything else reads as nothin
   expect(decode("a")).toEqual({ t: "flick", light: 0, dir: 0 });
   expect(readable("aw.t")).toBe(true);
   expect(readable("a?b")).toBe(false);
+  expect(() => replay("t20-0", "w?")).toThrow('"?" is not a move');
 });
 
-test("a night whose table leaves no room says so, rather than drawing for ever", () => {
-  // a stream that always draws 0 puts every seed in one place: night 2's seeds can never be far enough apart
-  class Stuck extends Stream {
-    override int(): number {
-      return 0;
-    }
+test("a light on the field that stands nowhere is an error, not a guess", () => {
+  const night = made({ lights: [[1, 1]] });
+  const lost = night.lights.map((l) => ({ ...l, at: null }));
+  expect(() => flicks({ ...night, lights: lost })).toThrow("light 0 is on the field and stands nowhere");
+});
+
+test("a field with no cell left gets no new trace", () => {
+  // all wall but the cells of the two traces: the first rises, and the second's cell is the last one open
+  const last = cell(0, 3);
+  const wall = Array.from({ length: W * H }, (_, c): [number, number] => [c % W, Math.floor(c / W)]).filter(
+    ([x, y]) => cell(x, y) !== last && cell(x, y) !== cell(1, 3),
+  );
+  const run = runOf(
+    made({
+      wall,
+      lights: [[0, 3]],
+      gates: [left(3)],
+      traces: [
+        { cells: [cell(1, 3)], dir: 3 },
+        { cells: [last], dir: 2 },
+      ],
+    }),
+  );
+  const done = step(run, { t: "wait" });
+  expect(kinds(done.events)).toEqual(["wait", "segment"]);
+  expect(done.run.night.traces).toEqual([{ cells: [last], dir: 2 }]);
+});
+
+/** A stream that draws these numbers, and then 0 for ever. */
+class Stuck extends Stream {
+  readonly #draws: number[];
+  constructor(...draws: number[]) {
+    super(0);
+    this.#draws = draws;
   }
-  const five = [0, 1, 2, 3, 4].map((id) => ({ id, fate: "field" as const, at: null, ticks: 0 }));
-  expect(() => setUp(2, five, { board: new Stuck(1), wall: new Stuck(2) })).toThrow(/night 2 cannot be set up/);
+  override int(): number {
+    return this.#draws.shift() ?? 0;
+  }
+}
+const five = [0, 1, 2, 3, 4].map((id) => ({ id, fate: "field" as const, at: null, ticks: 0 }));
+
+test.each([
+  // night 4's two seeds would lie on one cell
+  ["seeds", 4, []],
+  // night 1's four gates would be one gate
+  ["gates", 1, []],
+  // night 1's seed, then a gate on each side, one cell in or two; the five lights would stand on one cell
+  ["lights", 1, [0, 0, 0, 1, 1, 2, 0, 3, 1]],
+])("a night whose table leaves no room for its %s says so, rather than drawing for ever", (_, n, draws) => {
+  const rng = { board: new Stuck(...draws), wall: new Stuck() };
+  expect(() => setUp(n, five, rng)).toThrow(`night ${n} cannot be set up`);
+});
+
+test("there is no sixth night", () => {
+  expect(() => setUp(6, five, { board: new Stream(1), wall: new Stream(2) })).toThrow("there is no night 6");
 });
