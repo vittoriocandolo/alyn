@@ -27,15 +27,15 @@ export function onePole(ctx: BaseAudioContext, hz: number): IIRFilterNode {
 
 /** The score's own randomness: the same every time, so that what is measured is what is heard. */
 export class Dice {
-  private s: number;
+  #s: number;
   constructor(seed: number) {
-    this.s = seed >>> 0 || 1;
+    this.#s = seed >>> 0 || 1;
   }
   next(): number {
-    this.s ^= this.s << 13;
-    this.s ^= this.s >>> 17;
-    this.s ^= this.s << 5;
-    return ((this.s >>> 0) % 1_000_000) / 1_000_000;
+    this.#s ^= this.#s << 13;
+    this.#s ^= this.#s >>> 17;
+    this.#s ^= this.#s << 5;
+    return ((this.#s >>> 0) % 1_000_000) / 1_000_000;
   }
   between([a, b]: readonly number[]): number {
     return (a ?? 0) + ((b ?? 0) - (a ?? 0)) * this.next();

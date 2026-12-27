@@ -74,67 +74,67 @@ type Looking = { live: number; focus: { x: number; y: number }; lamp: number };
 export class Screen implements Studio {
   readonly gl: GL;
   readonly reduced: boolean;
-  private readonly still: boolean;
+  readonly #still: boolean;
   /** Reduced motion: when the screen last faded in from black, after a change that would otherwise move. */
-  private fadeAt = -Infinity;
-  private readonly lens: Lens;
-  private readonly seer: Seer;
-  private readonly framer: Program;
-  private readonly worker: Worker;
-  private readonly gaze = new Gaze();
-  private readonly along = new Along();
+  #fadeAt = -Infinity;
+  readonly #lens: Lens;
+  readonly #seer: Seer;
+  readonly #framer: Program;
+  readonly #worker: Worker;
+  readonly #gaze = new Gaze();
+  readonly #along = new Along();
 
-  private w = 1;
-  private h = 1;
+  #w = 1;
+  #h = 1;
   /** The wide picture is shown on its side, on an upright screen (see `resize`). */
-  private turned = false;
-  private targets: Targets | null = null;
+  #turned = false;
+  #targets: Targets | null = null;
   /** One more full-size picture: a scene kept while another is drawn beside it along the record. */
-  private keep: Target | null = null;
+  #keep: Target | null = null;
   /** The targets a finished night's picture is drawn through, kept by size and used again. */
-  private scratch = new Map<string, Targets>();
+  #scratch = new Map<string, Targets>();
   /** Every finished night's picture any scene on the screen shows, by its key. */
-  private pictures = new Map<string, Picture>();
+  #pictures = new Map<string, Picture>();
 
   /** The title, kept at the left end of the record once the view has left it for the field. */
-  private parked: Stage | null = null;
+  #parked: Stage | null = null;
   /** An old night being watched again in its frame: which frame, its stage, until when. */
-  private watching: { key: string; stage: Stage; t: Targets; until: number } | null = null;
+  #watching: { key: string; stage: Stage; t: Targets; until: number } | null = null;
   /** Record pictures the view is near: kept; and the last time unwanted pictures were let go. */
-  private near = new Set<string>();
-  private tidied = 0;
+  #near = new Set<string>();
+  #tidied = 0;
 
   /** What is on the screen; what is coming on, and from when; what is giving way, and since when. */
-  private stage: Stage | null = null;
-  private next: { stage: Stage; at: number } | null = null;
-  private prev: { stage: Stage; since: number } | null = null;
-  private hand: Hand = NO_HAND;
-  private job = 0;
+  #stage: Stage | null = null;
+  #next: { stage: Stage; at: number } | null = null;
+  #prev: { stage: Stage; since: number } | null = null;
+  #hand: Hand = NO_HAND;
+  #job = 0;
 
   constructor(gl: GL, options: ScreenOptions = {}) {
     this.gl = gl;
     this.reduced = options.reduced === true;
-    this.still = options.still === true || this.reduced;
-    this.lens = new Lens(gl);
-    this.seer = new Seer(gl, this.lens, this.reduced);
-    this.framer = program(gl, FRAME);
-    this.worker = new Worker(new URL("./paint.worker.ts", import.meta.url), { type: "module" });
-    this.worker.addEventListener("message", (event: MessageEvent<PaintDone>) => {
-      this.painted(event.data);
+    this.#still = options.still === true || this.reduced;
+    this.#lens = new Lens(gl);
+    this.#seer = new Seer(gl, this.#lens, this.reduced);
+    this.#framer = program(gl, FRAME);
+    this.#worker = new Worker(new URL("./paint.worker.ts", import.meta.url), { type: "module" });
+    this.#worker.addEventListener("message", (event: MessageEvent<PaintDone>) => {
+      this.#painted(event.data);
     });
     const failed = options.failed ?? ((): void => {});
-    this.worker.addEventListener("error", failed);
-    this.worker.addEventListener("messageerror", failed);
+    this.#worker.addEventListener("error", failed);
+    this.#worker.addEventListener("messageerror", failed);
   }
 
   /** The drawing buffer, in device pixels: the picture's size, or its size on its side. */
   get output(): { w: number; h: number } {
-    return this.turned ? { w: this.h, h: this.w } : { w: this.w, h: this.h };
+    return this.#turned ? { w: this.#h, h: this.#w } : { w: this.#w, h: this.#h };
   }
 
   /** The screen is let go of: its worker stops. (After a lost context, a new screen is made.) */
   release(): void {
-    this.worker.terminate();
+    this.#worker.terminate();
   }
 
   /**
@@ -144,32 +144,32 @@ export class Screen implements Studio {
    */
   resize(w: number, h: number, turned = false): Promise<void> {
     const gl = this.gl;
-    this.turned = turned;
+    this.#turned = turned;
     this.watch(null, 0); // an old night being watched is let go: it was drawn for the old size
     // where the view was, measured at the old size: at the field, or some way along the record from the title
     const atField = !this.away,
-      along = this.along.view.to / Math.max(1, this.along.fieldX);
-    this.w = w;
-    this.h = h;
-    this.along.size(w, h);
-    if (this.targets) dropTargets(gl, this.targets);
-    this.targets = targets(gl, w, h);
-    drop(gl, this.keep);
-    this.keep = target(gl, w, h);
-    this.gaze.centre(w, h);
+      along = this.#along.view.to / Math.max(1, this.#along.fieldX);
+    this.#w = w;
+    this.#h = h;
+    this.#along.size(w, h);
+    if (this.#targets) dropTargets(gl, this.#targets);
+    this.#targets = targets(gl, w, h);
+    drop(gl, this.#keep);
+    this.#keep = target(gl, w, h);
+    this.#gaze.centre(w, h);
     // every picture was drawn for the old size: each is drawn again for the scene that shows it
-    for (const picture of this.pictures.values()) this.unpicture(picture);
-    this.pictures.clear();
-    for (const t of this.scratch.values()) dropTargets(gl, t);
-    this.scratch.clear();
+    for (const picture of this.#pictures.values()) this.#unpicture(picture);
+    this.#pictures.clear();
+    for (const t of this.#scratch.values()) dropTargets(gl, t);
+    this.#scratch.clear();
     // the title at the left end of the record, again at this size; the view where it was, at the field or the title
-    if (this.parked) {
-      dispose(gl, this.parked);
-      this.parked = this.make({ kind: "title" });
-      const fieldX = this.along.fieldX;
-      this.along.rest(atField ? fieldX : along * fieldX);
+    if (this.#parked) {
+      dispose(gl, this.#parked);
+      this.#parked = this.#make({ kind: "title" });
+      const fieldX = this.#along.fieldX;
+      this.#along.rest(atField ? fieldX : along * fieldX);
     }
-    const showing = this.next?.stage ?? this.stage;
+    const showing = this.#next?.stage ?? this.#stage;
     if (showing === null) return Promise.resolve();
     const field = showing.field,
       scene = showing.scene;
@@ -188,17 +188,17 @@ export class Screen implements Studio {
    * waiting on a change under way is told it is over, so that nothing waits for ever.
    */
   show(scene: Scene): Promise<void> {
-    for (const stage of [this.stage, this.next?.stage, this.prev?.stage]) {
+    for (const stage of [this.#stage, this.#next?.stage, this.#prev?.stage]) {
       if (!stage) continue;
       for (const done of stage.seal?.done ?? []) done(0);
       dispose(this.gl, stage);
     }
-    this.next = this.prev = null;
-    this.hand = NO_HAND;
-    this.stage = this.make(scene);
-    this.stage.onAt = -Infinity;
-    this.tidy();
-    return this.stage.ready;
+    this.#next = this.#prev = null;
+    this.#hand = NO_HAND;
+    this.#stage = this.#make(scene);
+    this.#stage.onAt = -Infinity;
+    this.#tidy();
+    return this.#stage.ready;
   }
 
   /**
@@ -206,9 +206,9 @@ export class Screen implements Studio {
    * stays. The promise settles when it could come on.
    */
   prepare(scene: Scene): Promise<void> {
-    if (this.next) dispose(this.gl, this.next.stage);
-    const stage = this.make(scene);
-    this.next = { stage, at: Infinity };
+    if (this.#next) dispose(this.gl, this.#next.stage);
+    const stage = this.#make(scene);
+    this.#next = { stage, at: Infinity };
     return stage.ready;
   }
 
@@ -217,7 +217,7 @@ export class Screen implements Studio {
    * field will be closed, once that is known (the strokes are laid in the worker as soon as the night ends).
    */
   close(at: number): Promise<number> {
-    const stage = this.stage;
+    const stage = this.#stage;
     if (stage === null || stage.field === null) return Promise.resolve(at);
     stage.seal ??= askSeal(this, stage);
     stage.leaving ??= this.picture({ night: stage.field.after, seed: stage.field.seed });
@@ -232,7 +232,7 @@ export class Screen implements Studio {
 
   /** The earlier runs, oldest first: each its finished nights, and whether all five came through. */
   record(runs: readonly Earlier[]): void {
-    this.along.setRuns(runs, this.parked !== null);
+    this.#along.setRuns(runs, this.#parked !== null);
   }
 
   /**
@@ -242,12 +242,12 @@ export class Screen implements Studio {
    * comes back first.
    */
   park(): void {
-    this.along.rest(this.along.fieldX);
-    const showing = this.next?.stage ?? this.stage;
+    this.#along.rest(this.#along.fieldX);
+    const showing = this.#next?.stage ?? this.#stage;
     const make = (): void => {
-      if (this.parked) dispose(this.gl, this.parked);
-      this.parked = this.make({ kind: "title" });
-      this.along.rest(this.along.fieldX);
+      if (this.#parked) dispose(this.gl, this.#parked);
+      this.#parked = this.#make({ kind: "title" });
+      this.#along.rest(this.#along.fieldX);
     };
     if (showing === null) make();
     else void showing.ready.then(make);
@@ -255,7 +255,7 @@ export class Screen implements Studio {
 
   /** The scene being prepared comes on by the pass: the view glides from the title along the record to it. */
   pass(seconds: number): void {
-    this.along.passing = seconds;
+    this.#along.passing = seconds;
   }
 
   /**
@@ -263,8 +263,8 @@ export class Screen implements Studio {
    * title or its field.
    */
   look(to: number | { runs: number } | "title" | "field", time: number): void {
-    if (this.parked === null) return; // there is nothing to look along before the first pass
-    this.along.look(to, time);
+    if (this.#parked === null) return; // there is nothing to look along before the first pass
+    this.#along.look(to, time);
   }
 
   /**
@@ -272,13 +272,14 @@ export class Screen implements Studio {
    * nights in its column. Null if there is none, or it has no night in it.
    */
   frameAt(x: number, y: number): { key: string; kept: Kept } | null {
-    const stage = this.stage;
+    const stage = this.#stage;
     if (stage === null) return null;
-    const { w, h } = this;
+    const w = this.#w,
+      h = this.#h;
     const inside = (r: Rect): boolean => x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
-    const R = this.along.layout,
-      runs = this.along.runs,
-      view = this.along.view.x;
+    const R = this.#along.layout,
+      runs = this.#along.runs,
+      view = this.#along.view.x;
     for (let r = 0; r < runs.length; r++) {
       // a run's frames are looked at (and so replayed) only if the point is within its five
       const start = (R.runs[r] ?? 0) - view;
@@ -290,7 +291,7 @@ export class Screen implements Studio {
       }
     }
     if (stage.scene.kind === "night") {
-      const shift = this.parked === null ? 0 : this.along.fieldX - view;
+      const shift = this.#parked === null ? 0 : this.#along.fieldX - view;
       for (let i = 0; i < stage.frames.length; i++) {
         const p = stage.frames[i];
         const [x0, y0, x1, y1] = columnSlot(w, h, i);
@@ -305,16 +306,16 @@ export class Screen implements Studio {
    * Nothing can be changed. `null`, or the same frame again, stops it.
    */
   watch(which: { key: string; kept: Kept } | null, time: number): void {
-    const was = this.watching;
+    const was = this.#watching;
     if (was) {
       dispose(this.gl, was.stage);
       dropTargets(this.gl, was.t);
-      this.watching = null;
+      this.#watching = null;
     }
     if (which === null || which.key === was?.key) return;
     const { night, seed } = which.kept;
     const empty = emptyOf(night);
-    const stage = this.make({ kind: "night", night: empty, seed, frames: [] }, "replay");
+    const stage = this.#make({ kind: "night", night: empty, seed, frames: [] }, "replay");
     // the night's own timing, pressed into about six seconds
     const start = time + 0.2;
     const cues = schedule(night.events, start);
@@ -325,17 +326,17 @@ export class Screen implements Studio {
     const [, image] = t.full;
     this.gl.bindTexture(this.gl.TEXTURE_2D, image.texture);
     this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MIN_FILTER, this.gl.LINEAR_MIPMAP_LINEAR);
-    this.watching = { key: which.key, stage, t, until: ends(fast) + 1.2 };
+    this.#watching = { key: which.key, stage, t, until: ends(fast) + 1.2 };
   }
 
   /** An old night is being watched again. */
   get watched(): boolean {
-    return this.watching !== null;
+    return this.#watching !== null;
   }
 
   /** The view is somewhere along the record, not at the field. */
   get away(): boolean {
-    return this.parked !== null && this.along.short;
+    return this.#parked !== null && this.#along.short;
   }
 
   /**
@@ -343,7 +344,7 @@ export class Screen implements Studio {
    * to. Its lines switch on one by one.
    */
   bring(at: number): void {
-    if (this.next) this.next.at = at;
+    if (this.#next) this.#next.at = at;
   }
 
   /**
@@ -351,12 +352,12 @@ export class Screen implements Studio {
    * `before`, `events`, `after` and `cues` are as for `play`; those who got out of the night on the screen now cross.
    */
   enter(before: Night, events: Event[], after: Night, cues: Cue[], at: number, cross: boolean): void {
-    const next = this.next;
+    const next = this.#next;
     if (next === null) return;
     next.at = at;
-    const leaving = this.stage?.field;
-    if (cross && leaving && this.stage) {
-      const ref = this.stage.ref;
+    const leaving = this.#stage?.field;
+    if (cross && leaving && this.#stage) {
+      const ref = this.#stage.ref;
       const out = leaving.after.lights.filter((l) => l.fate === "out");
       next.stage.origins = new Map(
         resting(leaving.after, ref.ox, ref.oy, ref.cell).map((r) => [
@@ -372,72 +373,72 @@ export class Screen implements Studio {
    * Plays a turn: the night as it was (which is on the screen), the events `step` returned, the night they leave, and
    * the director's cues for them.
    */
-  play(before: Night, events: Event[], after: Night, cues: Cue[], stage = this.stage): void {
+  play(before: Night, events: Event[], after: Night, cues: Cue[], stage = this.#stage): void {
     if (stage !== null) playOn(this, stage, before, events, after, cues);
   }
 
   /** What the player's hand is doing: the lifted light, the ghost, a hold, a jolt. */
   held(hand: Hand): void {
-    this.hand = hand;
-    if (this.stage) this.stage.redraw = true;
+    this.#hand = hand;
+    if (this.#stage) this.#stage.redraw = true;
   }
 
   /** True once every part of the title has come back from the worker: for tests. */
   get titlePainted(): boolean {
-    const t = this.stage?.title;
+    const t = this.#stage?.title;
     return t !== null && t !== undefined && t.count !== null && t.parts.filter(Boolean).length === t.count;
   }
 
   /** True while the title is still being laid on the screen: for tests. */
   get laying(): boolean {
-    return this.stage?.title?.entrance === true;
+    return this.#stage?.title?.entrance === true;
   }
 
   /** True while a finished night's picture is still being made: for tests. */
   get waiting(): boolean {
-    return [...this.pictures.values()].some((p) => p.image === null);
+    return [...this.#pictures.values()].some((p) => p.image === null);
   }
 
   /** Where the field is on the screen, in device pixels. */
   get place(): Layout {
-    return this.stage?.at ?? titleLayout(this.w, this.h);
+    return this.#stage?.at ?? titleLayout(this.#w, this.#h);
   }
 
   /** The pointer is here, in screen pixels; or it has gone. */
   aim(point: { x: number; y: number } | null): void {
-    this.gaze.aim(point);
+    this.#gaze.aim(point);
   }
 
   // ---------- stages, pictures, the worker (the Studio a stage is made in) ----------
 
-  private make(scene: Scene, small: Small = false): Stage {
-    return makeStage(this, scene, small, this.w, this.h);
+  #make(scene: Scene, small: Small = false): Stage {
+    return makeStage(this, scene, small, this.#w, this.#h);
   }
 
   /** The picture of a finished night: the one already kept, or a new one, asked for now. */
   picture(kept: Kept, small: Exclude<Small, false> = "column"): Picture {
     const key = `${small}/${nightKey(kept)}`;
-    const known = this.pictures.get(key);
+    const known = this.#pictures.get(key);
     if (known) return known;
     const made: Picture = {
       key,
       kept,
-      stage: this.make({ kind: "night", night: kept.night, seed: kept.seed, frames: [] }, small),
+      stage: this.#make({ kind: "night", night: kept.night, seed: kept.seed, frames: [] }, small),
       image: null,
     };
-    this.pictures.set(key, made);
+    this.#pictures.set(key, made);
     return made;
   }
 
   /** Sends a job to the paint worker for this stage; its number. */
   post(stage: Stage, job: PaintJob): number {
-    const id = ++this.job;
+    const id = ++this.#job;
     stage.jobs.add(id);
-    this.worker.postMessage({ ...job, id });
+    this.#worker.postMessage({ ...job, id });
     return id;
   }
 
-  private unpicture(picture: Picture): void {
+  #unpicture(picture: Picture): void {
     if (picture.stage) dispose(this.gl, picture.stage);
     drop(this.gl, picture.image);
     picture.stage = null;
@@ -445,69 +446,69 @@ export class Screen implements Studio {
   }
 
   /** Lets go of every picture no scene on the screen, or about to come on, still shows. */
-  private tidy(): void {
+  #tidy(): void {
     const wanted = new Set<string>();
-    for (const stage of [this.stage, this.next?.stage, this.prev?.stage])
+    for (const stage of [this.#stage, this.#next?.stage, this.#prev?.stage])
       for (const p of [...(stage?.frames ?? []), stage?.leaving ?? null]) if (p) wanted.add(p.key);
-    for (const key of this.near) wanted.add(key);
-    for (const [key, picture] of this.pictures)
+    for (const key of this.#near) wanted.add(key);
+    for (const [key, picture] of this.#pictures)
       if (!wanted.has(key)) {
-        this.unpicture(picture);
-        this.pictures.delete(key);
+        this.#unpicture(picture);
+        this.#pictures.delete(key);
       }
   }
 
   /** A worker's answer, given to the stage that asked for it, if it is still on the screen. */
-  private painted(done: PaintDone): void {
+  #painted(done: PaintDone): void {
     const stage = [
-      this.stage,
-      this.next?.stage,
-      this.prev?.stage,
-      this.parked,
-      this.watching?.stage,
-      ...[...this.pictures.values()].map((p) => p.stage),
+      this.#stage,
+      this.#next?.stage,
+      this.#prev?.stage,
+      this.#parked,
+      this.#watching?.stage,
+      ...[...this.#pictures.values()].map((p) => p.stage),
     ].find((s) => s?.jobs.has(done.id));
     if (stage) receive(this.gl, stage, done); // otherwise an answer to a question no longer asked
   }
 
   /** The prepared field comes on when its time comes and it is ready; the one it replaces is let go when it has. */
-  private change(time: number): void {
-    const next = this.next;
+  #change(time: number): void {
+    const next = this.#next;
     if (
       next &&
       time >= next.at &&
       next.stage.paint.top !== null &&
       (next.stage.field === null || next.stage.lit.grounds.size > 0) &&
-      this.stage
+      this.#stage
     ) {
-      if (this.along.passing > 0 && this.stage.scene.kind === "title") {
+      if (this.#along.passing > 0 && this.#stage.scene.kind === "title") {
         // the pass: the title stays where it is, at the left end of the record, and the view glides to the new field
-        if (this.parked) dispose(this.gl, this.parked);
-        this.parked = this.stage;
-        this.stage = next.stage;
-        this.along.begin(time, this.reduced);
-        if (this.reduced) this.fadeAt = time;
+        if (this.#parked) dispose(this.gl, this.#parked);
+        this.#parked = this.#stage;
+        this.#stage = next.stage;
+        this.#along.begin(time, this.reduced);
+        if (this.reduced) this.#fadeAt = time;
       } else if (this.reduced) {
         // no lines switching one by one: the new field after a short pause on black
-        dispose(this.gl, this.stage);
-        this.stage = next.stage;
-        this.fadeAt = time;
+        dispose(this.gl, this.#stage);
+        this.#stage = next.stage;
+        this.#fadeAt = time;
       } else {
-        if (this.prev) dispose(this.gl, this.prev.stage);
-        this.prev = { stage: this.stage, since: time };
-        this.stage = next.stage;
+        if (this.#prev) dispose(this.gl, this.#prev.stage);
+        this.#prev = { stage: this.#stage, since: time };
+        this.#stage = next.stage;
       }
-      this.stage.onAt = time;
-      this.next = null;
-    } else if (next && time >= next.at && this.stage === null) {
-      this.stage = next.stage;
-      this.stage.onAt = time;
-      this.next = null;
+      this.#stage.onAt = time;
+      this.#next = null;
+    } else if (next && time >= next.at && this.#stage === null) {
+      this.#stage = next.stage;
+      this.#stage.onAt = time;
+      this.#next = null;
     }
-    if (this.prev && time - this.prev.since > TIME.swap) {
-      dispose(this.gl, this.prev.stage);
-      this.prev = null;
-      this.tidy();
+    if (this.#prev && time - this.#prev.since > TIME.swap) {
+      dispose(this.gl, this.#prev.stage);
+      this.#prev = null;
+      this.#tidy();
     }
   }
 
@@ -515,49 +516,49 @@ export class Screen implements Studio {
 
   /** Draws one frame. `time` is in seconds. Until the paint is laid, the screen stays as it was. */
   frame(time: number): void {
-    this.change(time);
-    this.keepPictures(time);
-    const stage = this.stage,
-      t = this.targets;
+    this.#change(time);
+    this.#keepPictures(time);
+    const stage = this.#stage,
+      t = this.#targets;
     if (stage === null || t === null || stage.paint.top === null || stage.paint.relief === null) return;
     // what moves with the frames: the view along the record, the focus and the lamp, the strokes, the light
-    const dt = this.gaze.follow(time, this.place, this.still);
-    this.along.glide(time, dt);
+    const dt = this.#gaze.follow(time, this.place, this.#still);
+    this.#along.glide(time, dt);
     lay(this, stage, time);
-    draw(this.gl, stage, time, this.hand, true, this.still);
+    draw(this.gl, stage, time, this.#hand, true, this.#still);
     age(stage, time);
-    const moment = this.moment(stage, time);
+    const moment = this.#moment(stage, time);
     // A to C: the light through the paint, and the paint's own light; then the frames, into the same picture
-    this.compose(stage, t, moment);
+    this.#compose(stage, t, moment);
     // D to F: the lens, to the screen
-    const cell = layout(this.w, this.h).cell;
-    this.lens.develop(t, this.output, {
+    const cell = layout(this.#w, this.#h).cell;
+    this.#lens.develop(t, this.output, {
       // the lens is the same for every scene: its widths are set by the field's cell, whatever the scene's own
       k: REF / cell,
-      turned: this.turned,
-      focus: this.gaze.focus,
+      turned: this.#turned,
+      focus: this.#gaze.focus,
       reach: 1.5 * cell,
-      live: this.still ? 0 : 1,
+      live: this.#still ? 0 : 1,
       // the grain changes twelve times a second; a still frame keeps the reference's
-      seed: (moment.titleness > 0.5 ? 13 : 11) + (this.still ? 0 : 100 * Math.floor(time * 12)),
+      seed: (moment.titleness > 0.5 ? 13 : 11) + (this.#still ? 0 : 100 * Math.floor(time * 12)),
       title: moment.titleness,
-      fade: Math.min(1, Math.max(0, (time - this.fadeAt) / REDUCED_FADE)),
+      fade: Math.min(1, Math.max(0, (time - this.#fadeAt) / REDUCED_FADE)),
     });
   }
 
   /** Where everything stands this frame: the change under way, and the view along the record. */
-  private moment(stage: Stage, time: number): Moment {
-    const prev = this.prev;
+  #moment(stage: Stage, time: number): Moment {
+    const prev = this.#prev;
     const swap = prev ? Math.min(1, (time - prev.since) / TIME.swap) : 2;
     const was = prev?.stage;
     const title = (s: Stage | undefined): number => (s?.scene.kind === "title" ? 1 : 0);
     // where each scene stands along the record, seen from the view: the field's screen, and the title at the left end
-    const parked = this.parked,
-      view = this.along.view.x,
-      w = this.w;
+    const parked = this.#parked,
+      view = this.#along.view.x,
+      w = this.#w;
     const onTitle = stage.scene.kind === "title";
     // with no title parked (a scene shown at once, with no pass), the view is at the field
-    const shift = onTitle || parked === null ? 0 : this.along.fieldX - view;
+    const shift = onTitle || parked === null ? 0 : this.#along.fieldX - view;
     const showTitle = !onTitle && parked !== null && view < w;
     const titleness = showTitle
       ? Math.max(0, 1 - view / w)
@@ -568,47 +569,47 @@ export class Screen implements Studio {
   }
 
   /** A to C, and the frames: the picture before the lens, in `t.full[1]`. */
-  private compose(stage: Stage, t: Targets, m: Moment): void {
+  #compose(stage: Stage, t: Targets, m: Moment): void {
     const gl = this.gl,
       [, b] = t.full,
       { time, was, swap, shift } = m;
     const looking: Looking = {
-      live: this.still ? 0 : 1,
-      focus: this.gaze.focus,
-      lamp: this.gaze.lamp,
+      live: this.#still ? 0 : 1,
+      focus: this.#gaze.focus,
+      lamp: this.#gaze.lamp,
     };
-    if (m.showField) this.seer.see(stage, t, time, { ...looking, was, swap, shift });
+    if (m.showField) this.#seer.see(stage, t, time, { ...looking, was, swap, shift });
     else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, b.frame);
-      gl.viewport(0, 0, this.w, this.h);
+      gl.viewport(0, 0, this.#w, this.#h);
       gl.clearColor(0, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    this.replay(time, looking);
-    const parked = this.parked;
+    this.#replay(time, looking);
+    const parked = this.#parked;
     if (m.showTitle && parked) {
       // the title beside the field: the field is kept, the title drawn, and the field put back over its own part
-      const keep = this.keep;
-      if (m.showField && keep) this.lens.copy(b, keep);
-      const view = this.along.view.x;
-      this.seer.see(parked, t, time, { ...looking, was: undefined, swap: 2, shift: -view });
-      if (m.showField && keep) this.lens.copy(keep, b, Math.max(0, Math.round(shift)));
+      const keep = this.#keep;
+      if (m.showField && keep) this.#lens.copy(b, keep);
+      const view = this.#along.view.x;
+      this.#seer.see(parked, t, time, { ...looking, was: undefined, swap: 2, shift: -view });
+      if (m.showField && keep) this.#lens.copy(keep, b, Math.max(0, Math.round(shift)));
     }
-    this.frames(b, time, swap, was, m.onTitle ? null : shift);
+    this.#frames(b, time, swap, was, m.onTitle ? null : shift);
   }
 
   /** An old night being watched again, drawn small, into its own picture, which its frame then shows. */
-  private replay(time: number, looking: Looking): void {
+  #replay(time: number, looking: Looking): void {
     const gl = this.gl,
-      watching = this.watching;
+      watching = this.#watching;
     if (watching && time > watching.until) this.watch(null, time);
     else if (watching && watching.stage.paint.top !== null && watching.stage.lit.grounds.size > 0) {
       const ws = watching.stage;
       lay(this, ws, time);
-      draw(gl, ws, time, this.hand, false, this.still);
+      draw(gl, ws, time, this.#hand, false, this.#still);
       // its paint ages as the field's does: old strokes close as new ones come
       age(ws, time);
-      this.seer.see(ws, watching.t, time, {
+      this.#seer.see(ws, watching.t, time, {
         ...looking,
         was: undefined,
         swap: 2,
@@ -624,9 +625,9 @@ export class Screen implements Studio {
    * Each finished night whose paint and light have come back is drawn once, at rest, through the same passes as the
    * field, and kept with its smaller sizes, so that it reads cleanly at any size from the field's to the column's.
    */
-  private keepPictures(time: number): void {
+  #keepPictures(time: number): void {
     const gl = this.gl;
-    for (const picture of this.pictures.values()) {
+    for (const picture of this.#pictures.values()) {
       const stage = picture.stage;
       const ground = stage?.lit.grounds.values().next().value;
       if (stage === null || stage.paint.top === null || ground === undefined || stage.live === null) continue;
@@ -635,8 +636,8 @@ export class Screen implements Studio {
       // drawn through the scratch targets of its size; only the picture is kept, and a new one takes its place there
       const { w, h } = stage.at,
         size = `${w}x${h}`;
-      const t = this.scratch.get(size) ?? targets(gl, w, h);
-      this.seer.see(stage, t, time, {
+      const t = this.#scratch.get(size) ?? targets(gl, w, h);
+      this.#seer.see(stage, t, time, {
         was: undefined,
         swap: 2,
         live: 0,
@@ -647,7 +648,7 @@ export class Screen implements Studio {
       gl.bindTexture(gl.TEXTURE_2D, image.texture);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      this.scratch.set(size, { full: [a, target(gl, w, h), c], levels: t.levels });
+      this.#scratch.set(size, { full: [a, target(gl, w, h), c], levels: t.levels });
       dispose(gl, stage);
       picture.stage = null;
       picture.image = image;
@@ -661,22 +662,23 @@ export class Screen implements Studio {
    * earlier runs along the record. `shift`: where this run's screen stands from the view (null on the title, before any
    * pass).
    */
-  private frames(into: Target, time: number, swap: number, was: Stage | undefined, shift: number | null): void {
-    const stage = this.stage;
+  #frames(into: Target, time: number, swap: number, was: Stage | undefined, shift: number | null): void {
+    const stage = this.#stage;
     if (stage === null || shift === null) return;
     const at = (r: Rect): Rect => [r[0] + shift, r[1], r[2] + shift, r[3]];
     // a scene's frames come on with it, unless the scene before showed the same column
     const fade = !was || swap > 1 ? 1 : was.scene.kind === "night" && stage.scene.kind !== "title" ? 1 : swap;
-    this.runFrames(into, stage, fade, time, at);
-    if (was && swap <= 1 && was.scene.kind === "over") this.runFrames(into, was, 1 - swap, time, at);
-    this.leavingFrame(into, stage, time, at);
-    this.recordFrames(into, time);
+    this.#runFrames(into, stage, fade, time, at);
+    if (was && swap <= 1 && was.scene.kind === "over") this.#runFrames(into, was, 1 - swap, time, at);
+    this.#leavingFrame(into, stage, time, at);
+    this.#recordFrames(into, time);
   }
 
   /** This run's five frames: in the column beside a night, or in the row at the end of a run, grown from the column. */
-  private runFrames(into: Target, s: Stage, alpha: number, time: number, at: (r: Rect) => Rect): void {
+  #runFrames(into: Target, s: Stage, alpha: number, time: number, at: (r: Rect) => Rect): void {
     if (s.scene.kind === "title" || alpha <= 0) return;
-    const { w, h } = this;
+    const w = this.#w,
+      h = this.#h;
     const scene = s.scene;
     const over = scene.kind === "over";
     const whole = over && scene.survivors.length === 5;
@@ -684,36 +686,36 @@ export class Screen implements Studio {
     for (let i = 0; i < 5; i++) {
       const picture = s.frames[i] ?? null;
       const rect = at(mix(columnSlot(w, h, i), rowSlot(w, h, i), grown));
-      const image = picture ? (this.watchedImage(picture.key) ?? picture.image) : null;
+      const image = picture ? (this.#watchedImage(picture.key) ?? picture.image) : null;
       const edge = whole ? C.out : C.edge;
-      this.showFrame(into, image, rect, alpha, edge, picture ? EDGE_LIT : EDGE_DARK);
+      this.#showFrame(into, image, rect, alpha, edge, picture ? EDGE_LIT : EDGE_DARK);
     }
   }
 
   /** The night just finished leaves the field for its place in the column as the wall closes the field. */
-  private leavingFrame(into: Target, stage: Stage, time: number, at: (r: Rect) => Rect): void {
+  #leavingFrame(into: Target, stage: Stage, time: number, at: (r: Rect) => Rect): void {
     const leaving = stage.leaving,
       started = stage.seal?.started ?? null;
     if (!leaving?.image || started === null || !stage.field || stage.scene.kind !== "night") return;
-    const l = layout(this.w, this.h);
+    const l = layout(this.#w, this.#h);
     const field: Rect = [l.ox, l.oy, l.ox + W * l.cell, l.oy + H * l.cell];
     const p = (time - started) / TIME.shrink;
-    const slot = columnSlot(this.w, this.h, stage.field.after.n - 1);
+    const slot = columnSlot(this.#w, this.#h, stage.field.after.n - 1);
     const rect = at(mix(field, slot, ease(p)));
-    this.showFrame(into, leaving.image, rect, Math.min(1, p / 0.3), C.edge, EDGE_LIT);
+    this.#showFrame(into, leaving.image, rect, Math.min(1, p / 0.3), C.edge, EDGE_LIT);
   }
 
   /**
    * The earlier runs, along the record: each picture asked for as the view nears it, a few at a time, nearest first.
    */
-  private recordFrames(into: Target, time: number): void {
-    const w = this.w;
-    const R = this.along.layout,
-      runs = this.along.runs,
-      view = this.along.view.x;
+  #recordFrames(into: Target, time: number): void {
+    const w = this.#w;
+    const R = this.#along.layout,
+      runs = this.#along.runs,
+      view = this.#along.view.x;
     const { w: fw, h: fh, gap } = R.frame;
     const near = new Set<string>();
-    let making = [...this.pictures.values()].filter((p) => p.stage !== null && p.key.startsWith("record")).length;
+    let making = [...this.#pictures.values()].filter((p) => p.stage !== null && p.key.startsWith("record")).length;
     for (let r = runs.length - 1; r >= 0; r--) {
       const run = runs[r];
       const x0 = (R.runs[r] ?? 0) - view;
@@ -722,7 +724,7 @@ export class Screen implements Studio {
         const kept = run.frames[i];
         let picture: Picture | null = null;
         if (kept) {
-          picture = this.pictures.get(recordKey(kept)) ?? null;
+          picture = this.#pictures.get(recordKey(kept)) ?? null;
           if (picture === null && making < RECORD_AT_ONCE) {
             picture = this.picture(kept, "record");
             making++;
@@ -731,8 +733,8 @@ export class Screen implements Studio {
         }
         const x = x0 + i * (fw + gap);
         if (x > w || x + fw < 0) continue;
-        const watched = kept ? this.watchedImage(recordKey(kept)) : null;
-        this.showFrame(
+        const watched = kept ? this.#watchedImage(recordKey(kept)) : null;
+        this.#showFrame(
           into,
           watched ?? picture?.image ?? null,
           [x, R.y, x + fw, R.y + fh],
@@ -742,25 +744,25 @@ export class Screen implements Studio {
         );
       }
     }
-    this.near = near;
-    if (time - this.tidied > 1) {
-      this.tidied = time;
-      this.tidy();
+    this.#near = near;
+    if (time - this.#tidied > 1) {
+      this.#tidied = time;
+      this.#tidy();
     }
   }
 
   /** The picture of the old night being watched again in the frame with this key, once it has begun. */
-  private watchedImage(key: string): Target | null {
-    const w = this.watching;
+  #watchedImage(key: string): Target | null {
+    const w = this.#watching;
     return w !== null && w.key === key && w.stage.lit.shown !== null ? (w.t.full[1] ?? null) : null;
   }
 
   /** One frame: its picture (or none) inside its edge, at `alpha`. */
-  private showFrame(into: Target, image: Target | null, rect: Rect, alpha: number, edge: RGB, bright: number): void {
+  #showFrame(into: Target, image: Target | null, rect: Rect, alpha: number, edge: RGB, bright: number): void {
     const gl = this.gl,
-      stage = this.stage;
+      stage = this.#stage;
     if (stage === null || alpha <= 0) return;
-    const line = edgeLine(this.w, this.h);
+    const line = edgeLine(this.#w, this.#h);
     const x0 = Math.round(rect[0]),
       y0 = Math.round(rect[1]),
       x1 = Math.round(rect[2]),
@@ -770,7 +772,7 @@ export class Screen implements Studio {
     gl.scissor(x0 - m, into.h - y1 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    pass(gl, into, this.framer, { uPicture: image ?? stage.light }, (at) => {
+    pass(gl, into, this.#framer, { uPicture: image ?? stage.light }, (at) => {
       gl.uniform2f(at("uSize"), into.w, into.h);
       gl.uniform4f(at("uRect"), x0, y0, x1, y1);
       gl.uniform1f(at("uLine"), line);

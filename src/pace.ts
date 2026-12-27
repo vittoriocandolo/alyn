@@ -28,13 +28,13 @@ export const HOLD = 60;
 export class Pace {
   /** Steps down from full resolution, 0 to BUDGETS.length - 1. */
   step: number;
-  private gaps: number[] = [];
-  private last: number | null = null;
-  private quietUntil = 0;
+  #gaps: number[] = [];
+  #last: number | null = null;
+  #quietUntil = 0;
   /** Windows of fast frames in a row. */
-  private fastWindows = 0;
+  #fastWindows = 0;
   /** Until when each step, found too slow, is not tried again. */
-  private heldUntil = new Map<number, number>();
+  #heldUntil = new Map<number, number>();
 
   constructor(step = 0) {
     this.step = Math.min(BUDGETS.length - 1, Math.max(0, step));
@@ -51,45 +51,45 @@ export class Pace {
    * more than a quarter of a second (a hidden page, a pause) is not a frame's cost and is not counted.
    */
   frame(now: number): boolean {
-    const last = this.last;
-    this.last = now;
-    if (last === null || now < this.quietUntil) return false;
+    const last = this.#last;
+    this.#last = now;
+    if (last === null || now < this.#quietUntil) return false;
     const gap = now - last;
     if (gap <= 0 || gap > 0.25) return false;
-    this.gaps.push(gap);
-    if (this.gaps.length < WINDOW) return false;
-    const sorted = [...this.gaps].sort((a, b) => a - b);
+    this.#gaps.push(gap);
+    if (this.#gaps.length < WINDOW) return false;
+    const sorted = [...this.#gaps].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
-    this.gaps = [];
+    this.#gaps = [];
     if (median > SLOW) {
-      this.fastWindows = 0;
+      this.#fastWindows = 0;
       if (this.step >= BUDGETS.length - 1) return false;
-      this.heldUntil.set(this.step, now + HOLD); // this step was too slow: not tried again for a while
-      return this.move(this.step + 1, now);
+      this.#heldUntil.set(this.step, now + HOLD); // this step was too slow: not tried again for a while
+      return this.#move(this.step + 1, now);
     }
     if (median < FAST && this.step > 0) {
-      this.fastWindows++;
+      this.#fastWindows++;
       const up = this.step - 1;
-      if (this.fastWindows >= UP_AFTER && now >= (this.heldUntil.get(up) ?? 0)) {
-        this.fastWindows = 0;
-        return this.move(up, now);
+      if (this.#fastWindows >= UP_AFTER && now >= (this.#heldUntil.get(up) ?? 0)) {
+        this.#fastWindows = 0;
+        return this.#move(up, now);
       }
       return false;
     }
-    this.fastWindows = 0;
+    this.#fastWindows = 0;
     return false;
   }
 
-  private move(step: number, now: number): boolean {
+  #move(step: number, now: number): boolean {
     this.step = step;
-    this.quietUntil = now + SETTLE;
+    this.#quietUntil = now + SETTLE;
     return true;
   }
   /**
    * Something other than drawing will take time now (a resize, a scene being made): the next frames are not counted.
    */
   quiet(now: number, seconds = SETTLE): void {
-    this.quietUntil = Math.max(this.quietUntil, now + seconds);
-    this.gaps = [];
+    this.#quietUntil = Math.max(this.#quietUntil, now + seconds);
+    this.#gaps = [];
   }
 }

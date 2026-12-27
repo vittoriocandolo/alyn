@@ -13,17 +13,17 @@ const wrap = (deg: number): number => ((deg % 360) + 360) % 360;
 
 export class Gaze {
   /** Where the pointer is, in the picture's pixels, or null if it has gone; and when it last moved. */
-  private pointer: { x: number; y: number } | null = null;
-  private moved = 0;
-  private last = 0;
+  #pointer: { x: number; y: number } | null = null;
+  #moved = 0;
+  #last = 0;
   /** Where the focus and the lamp have got to. */
   focus = { x: 0, y: 0 };
   lamp = LAMP_REST;
 
   /** The pointer is here; or it has gone. */
   aim(point: { x: number; y: number } | null): void {
-    this.pointer = point;
-    this.moved = this.last;
+    this.#pointer = point;
+    this.#moved = this.#last;
   }
 
   /** At rest in the middle of a picture this size. */
@@ -36,14 +36,14 @@ export class Gaze {
    * seconds since the last frame (at most a tenth), for what else moves with the frames. `still`: nothing moves.
    */
   follow(time: number, at: Layout, still: boolean): number {
-    const dt = Math.min(0.1, Math.max(0, time - this.last));
-    this.last = time;
+    const dt = Math.min(0.1, Math.max(0, time - this.#last));
+    this.#last = time;
     if (still) return dt;
     const cx = at.ox + (W * at.cell) / 2,
       cy = at.oy + (H * at.cell) / 2;
-    let goal = this.pointer;
+    let goal = this.#pointer;
     // with no pointer, or a pointer three seconds still, both drift on a 40-second circle
-    if (goal === null || time - this.moved > 3) {
+    if (goal === null || time - this.#moved > 3) {
       const turn = (time / 40) * 2 * Math.PI;
       goal = {
         x: cx + Math.cos(turn) * 3 * at.cell,

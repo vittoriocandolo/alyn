@@ -70,20 +70,20 @@ export type Exposure = {
 };
 
 export class Lens {
-  private readonly gl: GL;
-  private readonly halving: Program;
-  private readonly blurring: Program;
-  private readonly cutting: Program;
-  private readonly fringing: Program;
-  private readonly developing: Program;
+  readonly #gl: GL;
+  readonly #halving: Program;
+  readonly #blurring: Program;
+  readonly #cutting: Program;
+  readonly #fringing: Program;
+  readonly #developing: Program;
 
   constructor(gl: GL) {
-    this.gl = gl;
-    this.halving = program(gl, HALVE);
-    this.blurring = program(gl, BLUR);
-    this.cutting = program(gl, CUT);
-    this.fringing = program(gl, FRINGE);
-    this.developing = program(gl, DEVELOP);
+    this.#gl = gl;
+    this.#halving = program(gl, HALVE);
+    this.#blurring = program(gl, BLUR);
+    this.#cutting = program(gl, CUT);
+    this.#fringing = program(gl, FRINGE);
+    this.#developing = program(gl, DEVELOP);
   }
 
   /**
@@ -91,7 +91,7 @@ export class Lens {
    * drawn over on the way.
    */
   develop(t: Targets, out: { w: number; h: number }, e: Exposure): void {
-    const gl = this.gl;
+    const gl = this.#gl;
     const [a, b, c] = t.full;
     const { w, h } = b;
     const [halves, quarters, eighths, sixteenths] = t.levels;
@@ -104,7 +104,7 @@ export class Lens {
 
     // D: red and blue part company
     // the lens is level with the device, not with the picture: on its side, what is level is the picture's up and down
-    pass(gl, c, this.fringing, { uSrc: b }, (at) => {
+    pass(gl, c, this.#fringing, { uSrc: b }, (at) => {
       gl.uniform2f(at("uSize"), w, h);
       gl.uniform1i(at("uAxis"), turned ? 1 : 0);
       gl.uniform1f(at("uFocusX"), turned ? e.focus.y : e.focus.x);
@@ -121,7 +121,7 @@ export class Lens {
     this.spread(x0, x1, x2, width(boxes(BLOOM3.radius), 4) / k);
 
     // the lens streaks what is nearly white sideways
-    pass(gl, h1, this.cutting, { uSrc: h0 }, (at) => {
+    pass(gl, h1, this.#cutting, { uSrc: h0 }, (at) => {
       gl.uniform2f(at("uSize"), h1.w, h1.h);
       gl.uniform1f(at("uCut"), display.streak.cut);
     });
@@ -130,7 +130,7 @@ export class Lens {
     this.sideways(h1, h2, 1.1 / k, !turned); // and a little up and down, so that it has no edge of its own
 
     // F: develop, to the screen
-    pass(gl, out, this.developing, { uSrc: c, uBloom1: b, uBloom2: q2, uBloom3: x2, uStreak: h2 }, (at) => {
+    pass(gl, out, this.#developing, { uSrc: c, uBloom1: b, uBloom2: q2, uBloom3: x2, uStreak: h2 }, (at) => {
       gl.uniform2f(at("uSize"), w, h);
       gl.uniform1i(at("uTurn"), turned ? 1 : 0);
       gl.uniform1f(at("uK"), k);
@@ -147,12 +147,12 @@ export class Lens {
 
   /** One full-size picture into another; from `left` across, if given, and nothing to its left. */
   copy(from: Target, to: Target, left = 0): void {
-    const gl = this.gl;
+    const gl = this.#gl;
     if (left > 0) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(left, 0, to.w - left, to.h);
     }
-    pass(gl, to, this.halving, { uSrc: from }, (at) => {
+    pass(gl, to, this.#halving, { uSrc: from }, (at) => {
       gl.uniform2f(at("uSize"), to.w, to.h);
     });
     gl.disable(gl.SCISSOR_TEST);
@@ -160,16 +160,16 @@ export class Lens {
 
   /** A picture into a smaller one. */
   down(from: Texture, to: Target): void {
-    const gl = this.gl;
-    pass(gl, to, this.halving, { uSrc: from }, (at) => {
+    const gl = this.#gl;
+    pass(gl, to, this.#halving, { uSrc: from }, (at) => {
       gl.uniform2f(at("uSize"), to.w, to.h);
     });
   }
 
   /** Blurs `from` into `to`, one way only: sideways, or up and down. */
   sideways(from: Texture, to: Target, sigma: number, upright = false): void {
-    const gl = this.gl;
-    pass(gl, to, this.blurring, { uSrc: from }, (at) => {
+    const gl = this.#gl;
+    pass(gl, to, this.#blurring, { uSrc: from }, (at) => {
       gl.uniform2f(at("uSize"), to.w, to.h);
       gl.uniform2f(at("uStep"), upright ? 0 : 1 / to.w, upright ? 1 / to.h : 0);
       gl.uniform1f(at("uSigma"), sigma);
@@ -178,13 +178,13 @@ export class Lens {
 
   /** Blurs `from` into `to`, by way of `by`. */
   spread(from: Texture, by: Target, to: Target, sigma: number): void {
-    const gl = this.gl;
-    pass(gl, by, this.blurring, { uSrc: from }, (at) => {
+    const gl = this.#gl;
+    pass(gl, by, this.#blurring, { uSrc: from }, (at) => {
       gl.uniform2f(at("uSize"), by.w, by.h);
       gl.uniform2f(at("uStep"), 1 / by.w, 0);
       gl.uniform1f(at("uSigma"), sigma);
     });
-    pass(gl, to, this.blurring, { uSrc: by }, (at) => {
+    pass(gl, to, this.#blurring, { uSrc: by }, (at) => {
       gl.uniform2f(at("uSize"), to.w, to.h);
       gl.uniform2f(at("uStep"), 0, 1 / to.h);
       gl.uniform1f(at("uSigma"), sigma);

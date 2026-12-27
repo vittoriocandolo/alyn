@@ -40,37 +40,37 @@ function near(night: Night, at: Point, reach: number): Night["lights"][number] |
 }
 
 export class Hands {
-  private state: State = { t: "idle" };
-  private jolt: Hand["jolt"] = null;
-  private night: Night | null = null;
+  #state: State = { t: "idle" };
+  #jolt: Hand["jolt"] = null;
+  #night: Night | null = null;
   /** Only one pointer at a time is listened to. */
-  private pointer: number | null = null;
+  #pointer: number | null = null;
 
   /** An action for `step`. */
-  private readonly act: (action: Action) => void;
+  readonly #act: (action: Action) => void;
   /** What the screen should draw of the hand. */
-  private readonly show: (hand: Hand) => void;
+  readonly #show: (hand: Hand) => void;
 
   constructor(act: (action: Action) => void, show: (hand: Hand) => void) {
-    this.act = act;
-    this.show = show;
+    this.#act = act;
+    this.#show = show;
   }
 
   /** The night the hand acts on, or null when there is none to act on (during the wall's move, between nights). */
   set(night: Night | null): void {
-    this.night = night;
+    this.#night = night;
     if (night === null) this.drop();
   }
 
   /** Puts down whatever is held, and acts on nothing. */
   drop(): void {
-    this.state = { t: "idle" };
-    this.pointer = null;
-    this.publish(0);
+    this.#state = { t: "idle" };
+    this.#pointer = null;
+    this.#publish(0);
   }
 
   get holding(): boolean {
-    return this.state.t !== "idle";
+    return this.#state.t !== "idle";
   }
 
   // ---------- the pointer ----------
@@ -81,31 +81,31 @@ export class Hands {
    * across the field's edge.
    */
   press(id: number, at: Point, now: number, reach = 0): boolean {
-    const night = this.night;
-    if (night === null || this.pointer !== null) return false;
+    const night = this.#night;
+    if (night === null || this.#pointer !== null) return false;
     const c = cellOf(at);
     if (c === null) return false;
     const light =
       night.lights.find((l) => l.fate === "field" && l.at === c) ??
       (night.traces[0]?.cells.includes(c) === true ? undefined : near(night, at, reach));
     if (light) {
-      this.pointer = id;
-      this.state = { t: "lifted", light: light.id, from: at, dir: null, ghost: null };
-      this.publish(now);
+      this.#pointer = id;
+      this.#state = { t: "lifted", light: light.id, from: at, dir: null, ghost: null };
+      this.#publish(now);
       return true;
     }
     if (night.traces[0]?.cells.includes(c) === true) {
-      this.pointer = id;
-      this.state = { t: "holding", since: now, by: "pointer" };
-      this.publish(now);
+      this.#pointer = id;
+      this.#state = { t: "holding", since: now, by: "pointer" };
+      this.#publish(now);
       return true;
     }
     return false; // a press on anything else does nothing at all
   }
 
   move(id: number, at: Point, now: number): void {
-    if (id !== this.pointer) return;
-    const s = this.state;
+    if (id !== this.#pointer) return;
+    const s = this.#state;
     if (s.t === "lifted" && s.from !== null) {
       const dx = at.x - s.from.x,
         dy = at.y - s.from.y;
@@ -119,51 +119,51 @@ export class Hands {
             : dy < 0
               ? 0
               : 1;
-      this.aim(s.light, dir, now);
+      this.#aim(s.light, dir, now);
     }
     if (s.t === "holding") {
       const c = cellOf(at);
-      if (c === null || this.night?.traces[0]?.cells.includes(c) !== true) this.drop();
+      if (c === null || this.#night?.traces[0]?.cells.includes(c) !== true) this.drop();
     }
   }
 
   release(id: number, now: number): void {
-    if (id !== this.pointer) return;
-    this.pointer = null;
-    this.letGo(now);
+    if (id !== this.#pointer) return;
+    this.#pointer = null;
+    this.#letGo(now);
   }
 
   /** The pointer is lost: it left, the touch was cancelled, the window lost focus. Nothing is flicked. */
   lose(id: number): void {
-    if (id === this.pointer) this.drop();
+    if (id === this.#pointer) this.drop();
   }
 
   // ---------- the keys ----------
 
   key(name: string, now: number): boolean {
-    const night = this.night;
+    const night = this.#night;
     if (night === null) return false;
-    const s = this.state;
+    const s = this.#state;
     const field = night.lights.filter((l) => l.fate === "field");
     if (/^[1-5]$/.test(name)) {
       const light = field.find((l) => l.id === Number(name) - 1);
-      if (light) this.lift(light.id, now);
+      if (light) this.#lift(light.id, now);
       return light !== undefined;
     }
     if (name === "Tab") {
       if (field.length === 0) return false;
       const k = s.t === "lifted" ? field.findIndex((l) => l.id === s.light) : -1;
-      this.lift((field[(k + 1) % field.length] ?? field[0])?.id ?? 0, now);
+      this.#lift((field[(k + 1) % field.length] ?? field[0])?.id ?? 0, now);
       return true;
     }
     if (s.t === "lifted") {
       const dir = ({ ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3 } as const)[name as "ArrowUp"];
       if (dir !== undefined) {
-        this.aim(s.light, dir, now);
+        this.#aim(s.light, dir, now);
         return true;
       }
       if (name === "Enter") {
-        if (s.dir !== null) this.letGo(now);
+        if (s.dir !== null) this.#letGo(now);
         return true;
       }
     }
@@ -172,63 +172,63 @@ export class Hands {
       return true;
     }
     if (name === " " && s.t === "idle") {
-      this.state = { t: "holding", since: now, by: "key" };
-      this.publish(now);
+      this.#state = { t: "holding", since: now, by: "key" };
+      this.#publish(now);
       return true;
     }
     return false;
   }
 
   keyUp(name: string): void {
-    if (name === " " && this.state.t === "holding" && this.state.by === "key") this.drop();
+    if (name === " " && this.#state.t === "holding" && this.#state.by === "key") this.drop();
   }
 
   /** Called every frame: a hold that has lasted long enough becomes a wait. */
   tick(now: number): void {
-    const s = this.state;
+    const s = this.#state;
     if (s.t !== "holding") return;
     if (now - s.since >= HOLD) {
-      this.state = { t: "idle" };
-      this.pointer = null;
-      this.publish(now);
-      this.act({ t: "wait" });
-    } else this.publish(now);
+      this.#state = { t: "idle" };
+      this.#pointer = null;
+      this.#publish(now);
+      this.#act({ t: "wait" });
+    } else this.#publish(now);
   }
 
   // ---------- inside ----------
 
-  private lift(light: number, now: number): void {
-    this.state = { t: "lifted", light, from: null, dir: null, ghost: null };
-    this.publish(now);
+  #lift(light: number, now: number): void {
+    this.#state = { t: "lifted", light, from: null, dir: null, ghost: null };
+    this.#publish(now);
   }
 
-  private aim(light: number, dir: Dir | null, now: number): void {
-    const night = this.night;
-    if (night === null || this.state.t !== "lifted") return;
+  #aim(light: number, dir: Dir | null, now: number): void {
+    const night = this.#night;
+    if (night === null || this.#state.t !== "lifted") return;
     const ghost = dir === null ? null : (flicks(night).find((f) => f.light === light && f.dir === dir) ?? null);
-    this.state = { ...this.state, dir, ghost };
-    this.publish(now);
+    this.#state = { ...this.#state, dir, ghost };
+    this.#publish(now);
   }
 
-  private letGo(now: number): void {
-    const s = this.state;
-    this.state = { t: "idle" };
+  #letGo(now: number): void {
+    const s = this.#state;
+    this.#state = { t: "idle" };
     if (s.t === "lifted" && s.dir !== null) {
-      if (s.ghost !== null) this.act({ t: "flick", light: s.light, dir: s.dir });
-      else this.jolt = { light: s.light, dir: s.dir, at: now }; // no legal move that way
+      if (s.ghost !== null) this.#act({ t: "flick", light: s.light, dir: s.dir });
+      else this.#jolt = { light: s.light, dir: s.dir, at: now }; // no legal move that way
     }
     // a hold released too soon: the brightening reverses and nothing happens
-    this.publish(now);
+    this.#publish(now);
   }
 
-  private publish(now: number): void {
-    const s = this.state;
-    this.show({
+  #publish(now: number): void {
+    const s = this.#state;
+    this.#show({
       ...NO_HAND,
       lifted: s.t === "lifted" ? s.light : null,
       ghost: s.t === "lifted" ? s.ghost : null,
       hold: s.t === "holding" ? Math.min(1, (now - s.since) / HOLD) : 0,
-      jolt: this.jolt,
+      jolt: this.#jolt,
     });
   }
 }

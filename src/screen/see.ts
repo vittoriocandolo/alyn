@@ -40,18 +40,18 @@ type Uniforms = (at: (name: string) => WebGLUniformLocation | null) => void;
 type PaintTextures = Record<string, Texture>;
 
 export class Seer {
-  private readonly gl: GL;
-  private readonly lens: Lens;
-  private readonly reduced: boolean;
-  private readonly visible: Program;
-  private readonly lit: Program;
+  readonly #gl: GL;
+  readonly #lens: Lens;
+  readonly #reduced: boolean;
+  readonly #visible: Program;
+  readonly #lit: Program;
 
   constructor(gl: GL, lens: Lens, reduced: boolean) {
-    this.gl = gl;
-    this.lens = lens;
-    this.reduced = reduced;
-    this.visible = program(gl, VISIBLE);
-    this.lit = program(gl, LIT);
+    this.#gl = gl;
+    this.#lens = lens;
+    this.#reduced = reduced;
+    this.#visible = program(gl, VISIBLE);
+    this.#lit = program(gl, LIT);
   }
 
   /**
@@ -69,15 +69,15 @@ export class Seer {
       uPrevTop: view.was?.paint.top ?? top,
       uPrevRelief: view.was?.paint.relief ?? relief,
     };
-    const shared = this.shared(stage, time, view);
-    this.throughPaint(stage, t, time, view, paint, shared);
-    this.spreadLight(stage, t);
-    this.paintsOwnLight(stage, t, view, paint, shared);
+    const shared = this.#shared(stage, time, view);
+    this.#throughPaint(stage, t, time, view, paint, shared);
+    this.#spreadLight(stage, t);
+    this.#paintsOwnLight(stage, t, view, paint, shared);
   }
 
   /** The uniforms both passes share. */
-  private shared(stage: Stage, time: number, view: View): Uniforms {
-    const gl = this.gl,
+  #shared(stage: Stage, time: number, view: View): Uniforms {
+    const gl = this.#gl,
       { ref } = stage,
       { was, swap } = view;
     const seal = stage.seal?.started ?? null;
@@ -86,7 +86,7 @@ export class Seer {
       gl.uniform4f(at("uBrush"), ...stage.paint.brush);
       gl.uniform4f(
         at("uSeal"),
-        seal === null ? -1 : this.reduced ? CLOSED_LONG_AGO : time - seal,
+        seal === null ? -1 : this.#reduced ? CLOSED_LONG_AGO : time - seal,
         TIME.sealGap,
         TIME.sealRow,
         W * ref.cell + 28,
@@ -120,15 +120,8 @@ export class Seer {
   }
 
   /** A: the light through the lines, times what the paint lets through, into `t.full[0]`. */
-  private throughPaint(
-    stage: Stage,
-    t: Targets,
-    time: number,
-    view: View,
-    paint: PaintTextures,
-    shared: Uniforms,
-  ): void {
-    const gl = this.gl,
+  #throughPaint(stage: Stage, t: Targets, time: number, view: View, paint: PaintTextures, shared: Uniforms): void {
+    const gl = this.#gl,
       { ref, light } = stage,
       [a] = t.full,
       { w, h } = a;
@@ -137,7 +130,7 @@ export class Seer {
     const reach = 1.5 * stage.at.cell;
     const lamp = (view.lamp * Math.PI) / 180;
     const prevLight = view.was?.light ?? light;
-    pass(gl, a, this.visible, { uLight: light, uPrevLight: prevLight, ...paint }, (at) => {
+    pass(gl, a, this.#visible, { uLight: light, uPrevLight: prevLight, ...paint }, (at) => {
       shared(at);
       gl.uniform2f(at("uSize"), w, h);
       gl.uniform1f(at("uK"), k);
@@ -158,7 +151,7 @@ export class Seer {
   }
 
   /** B: that light, spread near (into the halves) and far (into the eighths). */
-  private spreadLight(stage: Stage, t: Targets): void {
+  #spreadLight(stage: Stage, t: Targets): void {
     const [a] = t.full;
     const [halves, quarters, eighths] = t.levels;
     if (!halves || !quarters || !eighths) return;
@@ -166,18 +159,18 @@ export class Seer {
       [q0] = quarters,
       [e0, e1, e2] = eighths;
     const k = stage.ref.cell / stage.at.cell;
-    this.lens.down(a, h0);
-    this.lens.down(h0, q0);
-    this.lens.down(q0, e0);
+    this.#lens.down(a, h0);
+    this.#lens.down(h0, q0);
+    this.#lens.down(q0, e0);
     // the reference's blurs are in its pixels; a picture drawn at a smaller scale blurs as far, in proportion
     const s2 = (stage.ref.cell / REF) ** 2;
-    this.lens.spread(h0, h1, h2, width(NEAR * s2, 1) / k);
-    this.lens.spread(e0, e1, e2, width(FAR * s2, 3) / k);
+    this.#lens.spread(h0, h1, h2, width(NEAR * s2, 1) / k);
+    this.#lens.spread(e0, e1, e2, width(FAR * s2, 3) / k);
   }
 
   /** C: the paint's own light, lit by the lamp and by the light beside it, into `t.full[1]`. */
-  private paintsOwnLight(stage: Stage, t: Targets, view: View, paint: PaintTextures, shared: Uniforms): void {
-    const gl = this.gl,
+  #paintsOwnLight(stage: Stage, t: Targets, view: View, paint: PaintTextures, shared: Uniforms): void {
+    const gl = this.#gl,
       [a, b] = t.full,
       { w, h } = a;
     const [halves, , eighths] = t.levels;
@@ -191,7 +184,7 @@ export class Seer {
       ly = Math.cos(up) * Math.sin(lamp),
       lz = Math.sin(up) + 1;
     const ll = Math.hypot(lx, ly, lz);
-    pass(gl, b, this.lit, { uSeen: a, ...paint, uNear: near, uFar: far }, (at) => {
+    pass(gl, b, this.#lit, { uSeen: a, ...paint, uNear: near, uFar: far }, (at) => {
       shared(at);
       gl.uniform2f(at("uSize"), w, h);
       gl.uniform1f(at("uK"), k);

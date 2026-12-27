@@ -34,51 +34,51 @@ function freshSeed(): string {
 }
 
 export class App {
-  private screen: Screen;
-  private readonly sound: Sound;
-  private readonly hands: Hands;
-  private where: Where = "entrance";
-  private run: Run | null = null;
-  private cues: Cue[] = [];
+  #screen: Screen;
+  readonly #sound: Sound;
+  readonly #hands: Hands;
+  #where: Where = "entrance";
+  #run: Run | null = null;
+  #cues: Cue[] = [];
   /** The hand acts on the night only when nothing is moving. */
-  private open = false;
+  #open = false;
   /** The hand as the player last left it, and when the player last did anything: for the first run's hint. */
-  private hand: Hand = NO_HAND;
-  private touched = 0;
+  #hand: Hand = NO_HAND;
+  #touched = 0;
   /** A light has been flicked here, ever: the hint is never shown again. */
-  private taught = !firstTime();
+  #taught = !firstTime();
   /** Counts the resizes: a change of scene that finds the count moved on has been overtaken, and stops. */
-  private generation = 0;
+  #generation = 0;
 
   constructor(screen: Screen, sound: Sound) {
-    this.screen = screen;
-    this.sound = sound;
-    this.hands = new Hands(
+    this.#screen = screen;
+    this.#sound = sound;
+    this.#hands = new Hands(
       (action) => {
-        this.act(action);
+        this.#act(action);
       },
       (hand) => {
-        this.hand = hand;
-        this.screen.held(hand);
+        this.#hand = hand;
+        this.#screen.held(hand);
       },
     );
   }
 
   /** The picture and the sound are given the same cues, so that each thing is heard when it is seen. */
-  private cue(cues: Cue[]): void {
-    this.cues = cues;
-    this.sound.cues(cues, App.now());
+  #cue(cues: Cue[]): void {
+    this.#cues = cues;
+    this.#sound.cues(cues, App.#now());
   }
 
   /** The time every cue is on, in seconds. */
-  private static now(): number {
+  static #now(): number {
     return performance.now() / 1000;
   }
 
   /** The game opens: its title is drawn stroke by stroke, and the record is set out beyond it. */
   begin(): Promise<void> {
-    const shown = this.screen.show({ kind: "title", entrance: true });
-    this.screen.record(earlier());
+    const shown = this.#screen.show({ kind: "title", entrance: true });
+    this.#screen.record(earlier());
     return shown;
   }
 
@@ -87,25 +87,25 @@ export class App {
    * is away from the field, the field takes no input and the score is quieter.
    */
   look(to: number | { runs: number } | "title" | "field"): void {
-    if (this.where === "entrance") return;
-    this.screen.look(to, App.now());
-    this.hands.drop();
-    this.sound.aside(this.screen.away);
+    if (this.#where === "entrance") return;
+    this.#screen.look(to, App.#now());
+    this.#hands.drop();
+    this.#sound.aside(this.#screen.away);
   }
   /**
    * A press, in screen pixels, before anything else takes it: a press on a finished night's frame plays it again; a
    * press while one plays stops it. True if it was taken.
    */
   touch(x: number, y: number): boolean {
-    if (this.where === "entrance") return false;
-    const now = App.now();
-    if (this.screen.watched) {
-      this.screen.watch(null, now);
+    if (this.#where === "entrance") return false;
+    const now = App.#now();
+    if (this.#screen.watched) {
+      this.#screen.watch(null, now);
       return true;
     }
-    const frame = this.screen.frameAt(x, y);
+    const frame = this.#screen.frameAt(x, y);
     if (frame === null) return false;
-    this.screen.watch(frame, now);
+    this.#screen.watch(frame, now);
     return true;
   }
 
@@ -114,16 +114,16 @@ export class App {
    * stands, rebuilt from the run's own state. The run itself never left the CPU.
    */
   restore(screen: Screen): void {
-    this.screen = screen;
-    this.generation++;
+    this.#screen = screen;
+    this.#generation++;
     screen.record(earlier());
-    const run = this.run;
-    if (this.where === "entrance" || run === null) {
-      this.cues = [];
+    const run = this.#run;
+    if (this.#where === "entrance" || run === null) {
+      this.#cues = [];
       void screen.show({ kind: "title" });
       return;
     }
-    this.atRest(run, this.where === "setting");
+    this.#atRest(run, this.#where === "setting");
     // the record was within reach before the context was lost: it is again, once the field is back
     screen.park();
   }
@@ -133,25 +133,25 @@ export class App {
    * not finish, so its sound is brought to rest as well (the voices of a new night come in only on its arrivals, which
    * will now never be played).
    */
-  private atRest(run: Run, cutShort: boolean): void {
-    this.cues = [];
+  #atRest(run: Run, cutShort: boolean): void {
+    this.#cues = [];
     if (run.phase === "over") {
-      void this.screen.show(overScene(run));
-      this.where = "over";
+      void this.#screen.show(overScene(run));
+      this.#where = "over";
       if (cutShort) {
-        this.sound.begin(run, true);
-        this.sound.over(survivorsOf(run));
+        this.#sound.begin(run, true);
+        this.#sound.over(survivorsOf(run));
       }
     } else {
-      void this.screen.show(nightScene(run, run.night));
-      this.where = "night";
-      if (cutShort) this.sound.begin(run, true);
+      void this.#screen.show(nightScene(run, run.night));
+      this.#where = "night";
+      if (cutShort) this.#sound.begin(run, true);
     }
   }
 
   /** The view is somewhere along the record. */
   get away(): boolean {
-    return this.screen.away;
+    return this.#screen.away;
   }
 
   // ---------- what the page tells it ----------
@@ -161,43 +161,43 @@ export class App {
    * press still lifts it, in cells; a fingertip is wider than a pointer's tip.
    */
   press(id: number, at: Point, reach = 0): boolean {
-    const now = App.now();
-    this.touched = now;
-    this.sound.press(); // the first press is the one a browser lets start the sound
-    if (this.where === "entrance") {
-      this.enter();
+    const now = App.#now();
+    this.#touched = now;
+    this.#sound.press(); // the first press is the one a browser lets start the sound
+    if (this.#where === "entrance") {
+      this.#enter();
       return true;
     }
-    if (this.screen.away) {
+    if (this.#screen.away) {
       this.look("field");
       return true;
     }
-    if (this.where === "over" && this.run !== null && !locked(this.cues, now)) {
-      this.again(this.run);
+    if (this.#where === "over" && this.#run !== null && !locked(this.#cues, now)) {
+      this.#again(this.#run);
       return true;
     }
-    if (this.where !== "night" || this.run === null || locked(this.cues, now)) return false;
-    if (this.run.phase !== "night") {
-      this.onward();
+    if (this.#where !== "night" || this.#run === null || locked(this.#cues, now)) return false;
+    if (this.#run.phase !== "night") {
+      this.#onward();
       return true;
     }
-    return this.hands.press(id, at, now, reach);
+    return this.#hands.press(id, at, now, reach);
   }
   move(id: number, at: Point): void {
-    this.hands.move(id, at, App.now());
+    this.#hands.move(id, at, App.#now());
   }
   release(id: number): void {
-    this.hands.release(id, App.now());
+    this.#hands.release(id, App.#now());
   }
   lose(id: number): void {
-    this.hands.lose(id);
+    this.#hands.lose(id);
   }
   /** A key, by its name. Returns true if the game used it. The function keys are the browser's, never the game's. */
   key(name: string): boolean {
     if (/^F\d{1,2}$/.test(name)) return false;
-    const now = App.now();
-    this.touched = now;
-    if (this.where === "entrance") return this.press(-1, { x: -1, y: -1 });
+    const now = App.#now();
+    this.#touched = now;
+    if (this.#where === "entrance") return this.press(-1, { x: -1, y: -1 });
     // along the record: Home and End always; ← and → whenever no light is lifted to aim
     const along = (): boolean => {
       if (name === "Home") this.look("title");
@@ -207,23 +207,23 @@ export class App {
       else return false;
       return true;
     };
-    if (this.screen.away) return along() || this.press(-1, { x: -1, y: -1 });
+    if (this.#screen.away) return along() || this.press(-1, { x: -1, y: -1 });
     // a finished run takes any other key, as it takes any press (docs/tech.md §4)
-    if (this.where === "over") return along() || this.press(-1, { x: -1, y: -1 });
-    if (this.where !== "night" || this.run === null) return along();
-    if (locked(this.cues, now)) return along();
-    if (this.run.phase !== "night") {
-      if (name === "Enter" || name === " ") this.onward();
+    if (this.#where === "over") return along() || this.press(-1, { x: -1, y: -1 });
+    if (this.#where !== "night" || this.#run === null) return along();
+    if (locked(this.#cues, now)) return along();
+    if (this.#run.phase !== "night") {
+      if (name === "Enter" || name === " ") this.#onward();
       return along() || true;
     }
-    return this.hands.key(name, now) || along();
+    return this.#hands.key(name, now) || along();
   }
   keyUp(name: string): void {
-    this.hands.keyUp(name);
+    this.#hands.keyUp(name);
   }
   /** The window lost focus: whatever is held is put down. */
   putDown(): void {
-    this.hands.drop();
+    this.#hands.drop();
   }
 
   /**
@@ -231,35 +231,39 @@ export class App {
    * run. A change of scene under way is cut short, and its end shown at rest.
    */
   resize(w: number, h: number, turned = false): void {
-    this.hands.drop();
-    this.generation++;
-    void this.screen.resize(w, h, turned);
-    const run = this.run;
-    if (this.where !== "setting" || run === null) return;
-    this.atRest(run, true);
+    this.#hands.drop();
+    this.#generation++;
+    void this.#screen.resize(w, h, turned);
+    const run = this.#run;
+    if (this.#where !== "setting" || run === null) return;
+    this.#atRest(run, true);
   }
 
   /** Every frame. */
   tick(): void {
-    const now = App.now();
-    const run = this.run;
+    const now = App.#now();
+    const run = this.#run;
     const open =
-      this.where === "night" && run !== null && run.phase === "night" && !locked(this.cues, now) && !this.screen.away;
-    if (open !== this.open) {
-      this.open = open;
-      this.hands.set(open && run !== null ? run.night : null);
-      if (open) this.touched = Math.max(this.touched, now);
+      this.#where === "night" &&
+      run !== null &&
+      run.phase === "night" &&
+      !locked(this.#cues, now) &&
+      !this.#screen.away;
+    if (open !== this.#open) {
+      this.#open = open;
+      this.#hands.set(open && run !== null ? run.night : null);
+      if (open) this.#touched = Math.max(this.#touched, now);
     }
-    this.hint(now, open);
-    if (open) this.hands.tick(now);
+    this.#hint(now, open);
+    if (open) this.#hands.tick(now);
     // the score's tape wear follows the wall: the share of the field under paint
     const wall = run?.night.wall ?? "";
-    this.sound.frame({ cover: wall.length ? (wall.split("1").length - 1) / wall.length : 0 });
+    this.#sound.frame({ cover: wall.length ? (wall.split("1").length - 1) / wall.length : 0 });
     // a finished night stays for its hold, and then the next comes by itself; after the last, the run's frames come
     // together
-    if (this.where === "night" && run !== null && !locked(this.cues, now)) {
-      if (run.phase === "between") this.onward();
-      else if (run.phase === "over") void this.finish(run, true);
+    if (this.#where === "night" && run !== null && !locked(this.#cues, now)) {
+      if (run.phase === "between") this.#onward();
+      else if (run.phase === "over") void this.#finish(run, true);
     }
   }
 
@@ -267,83 +271,83 @@ export class App {
    * The first run's hint: left untouched for 8.8 s with the field open, a faint afterimage shows a light sliding out
    * through a gate, and fades; every three seconds, until a light has once been flicked.
    */
-  private hint(now: number, open: boolean): void {
-    const idle = now - this.touched - HINT_AFTER;
-    const run = this.run;
+  #hint(now: number, open: boolean): void {
+    const idle = now - this.#touched - HINT_AFTER;
+    const run = this.#run;
     const show =
-      open && run !== null && idle >= 0 && this.hand.lifted === null && this.hand.ghost === null && !this.taught;
+      open && run !== null && idle >= 0 && this.#hand.lifted === null && this.#hand.ghost === null && !this.#taught;
     const p = show ? (idle % HINT_EVERY) / HINT_SHOWN : 2;
     const flick = show && run !== null && p <= 1 ? flicks(run.night).find((f) => f.out) : undefined;
-    const was = this.hand.hint ?? null;
+    const was = this.#hand.hint ?? null;
     if (flick === undefined) {
-      if (was !== null) this.screen.held((this.hand = { ...this.hand, hint: null }));
+      if (was !== null) this.#screen.held((this.#hand = { ...this.#hand, hint: null }));
       return;
     }
-    this.screen.held((this.hand = { ...this.hand, hint: { flick, p } }));
+    this.#screen.held((this.#hand = { ...this.#hand, hint: { flick, p } }));
   }
 
   // ---------- the run ----------
 
   /** From the title: the run in progress, exactly as it was left, or a new one. */
-  private enter(): void {
+  #enter(): void {
     const run = savedRun();
-    if (run === null) void this.start(firstTime() ? FIRST_SEED : freshSeed(), false);
-    else if (run.phase === "over") void this.finish(run, false);
-    else void this.resume(run);
+    if (run === null) void this.#start(firstTime() ? FIRST_SEED : freshSeed(), false);
+    else if (run.phase === "over") void this.#finish(run, false);
+    else void this.#resume(run);
   }
 
   /** A new run: from the title, its field simply comes on; after another run, that run's frames give way to it. */
-  private async start(seed: string, after: boolean): Promise<void> {
+  async #start(seed: string, after: boolean): Promise<void> {
     const { run, events } = newRun(seed);
     saveRun(run);
-    this.sound.begin(run, false);
-    await this.advance(run, events, { close: after, cross: false, pass: !after });
+    this.#sound.begin(run, false);
+    await this.#advance(run, events, { close: after, cross: false, pass: !after });
   }
 
   /** The run that was left, at rest: its field comes on line by line, down to the traces. */
-  private async resume(run: Run): Promise<void> {
-    const generation = this.generation;
-    this.where = "setting";
-    this.run = run;
-    this.sound.begin(run, true);
-    await this.screen.prepare(nightScene(run, run.night));
-    if (generation !== this.generation) return;
-    const swap = App.now();
-    this.cue([{ at: swap, dur: TIME.travel, lock: true, kind: "lock" }]);
-    this.screen.pass(TIME.travel);
-    this.screen.bring(swap);
-    this.where = "night";
+  async #resume(run: Run): Promise<void> {
+    const generation = this.#generation;
+    this.#where = "setting";
+    this.#run = run;
+    this.#sound.begin(run, true);
+    await this.#screen.prepare(nightScene(run, run.night));
+    if (generation !== this.#generation) return;
+    const swap = App.#now();
+    this.#cue([{ at: swap, dur: TIME.travel, lock: true, kind: "lock" }]);
+    this.#screen.pass(TIME.travel);
+    this.#screen.bring(swap);
+    this.#where = "night";
   }
 
   /**
    * The end of a run: the last field is closed, its picture going to the column as it is, and the five frames grow into
    * their row with the lights that came through beneath. It holds until a press.
    */
-  private async finish(run: Run, close: boolean): Promise<void> {
-    const generation = this.generation;
-    this.where = "setting";
-    this.run = run;
-    const now = App.now();
-    if (!close) this.sound.begin(run, true);
-    if (close) this.sound.close(now);
-    const closed = close ? this.screen.close(now) : Promise.resolve(now);
-    const [shut] = await Promise.all([closed, this.screen.prepare(overScene(run))]);
-    if (generation !== this.generation) return;
-    const swap = Math.max(App.now(), close ? shut + TIME.dark : now);
-    if (!close) this.screen.pass(TIME.travel);
-    this.screen.bring(swap);
+  async #finish(run: Run, close: boolean): Promise<void> {
+    const generation = this.#generation;
+    this.#where = "setting";
+    this.#run = run;
+    const now = App.#now();
+    if (!close) this.#sound.begin(run, true);
+    if (close) this.#sound.close(now);
+    const closed = close ? this.#screen.close(now) : Promise.resolve(now);
+    const [shut] = await Promise.all([closed, this.#screen.prepare(overScene(run))]);
+    if (generation !== this.#generation) return;
+    const swap = Math.max(App.#now(), close ? shut + TIME.dark : now);
+    if (!close) this.#screen.pass(TIME.travel);
+    this.#screen.bring(swap);
     const on = close ? TIME.swap : TIME.travel;
-    this.cue([{ at: now, dur: swap + on + TIME.grow - now, lock: true, kind: "lock" }]);
+    this.#cue([{ at: now, dur: swap + on + TIME.grow - now, lock: true, kind: "lock" }]);
     // the survivors' notes, upward, as their frames come together
-    this.sound.over(survivorsOf(run), swap - App.now());
-    this.where = "over";
+    this.#sound.over(survivorsOf(run), swap - App.#now());
+    this.#where = "over";
   }
 
   /** A press on a finished run: it joins the record, and a new one begins with five again. */
-  private again(run: Run): void {
+  #again(run: Run): void {
     keep(run);
-    this.screen.record(earlier());
-    void this.start(freshSeed(), true);
+    this.#screen.record(earlier());
+    void this.#start(freshSeed(), true);
   }
 
   /**
@@ -351,56 +355,52 @@ export class App {
    * new field's lines come on one by one; those who got out of the last night cross into it;
    * then its seed is laid and its traces appear. Input is refused while it happens.
    */
-  private async advance(
-    run: Run,
-    events: Event[],
-    how: { close: boolean; cross: boolean; pass?: boolean },
-  ): Promise<void> {
-    const generation = this.generation;
-    this.where = "setting";
-    this.run = run;
-    const now = App.now();
-    const closed = how.close ? this.screen.close(now) : Promise.resolve(now);
-    if (how.close) this.sound.close(now);
+  async #advance(run: Run, events: Event[], how: { close: boolean; cross: boolean; pass?: boolean }): Promise<void> {
+    const generation = this.#generation;
+    this.#where = "setting";
+    this.#run = run;
+    const now = App.#now();
+    const closed = how.close ? this.#screen.close(now) : Promise.resolve(now);
+    if (how.close) this.#sound.close(now);
     const scene = nightScene(run, emptyOf(run.night));
-    const [shut] = await Promise.all([closed, this.screen.prepare(scene)]);
-    if (generation !== this.generation) return;
-    const swap = Math.max(App.now(), how.close ? shut + TIME.dark : now);
+    const [shut] = await Promise.all([closed, this.#screen.prepare(scene)]);
+    if (generation !== this.#generation) return;
+    const swap = Math.max(App.#now(), how.close ? shut + TIME.dark : now);
     // from the title the field is reached by the pass, and its night is set up once the view arrives
-    if (how.pass === true) this.screen.pass(TIME.travel);
+    if (how.pass === true) this.#screen.pass(TIME.travel);
     // with no lights crossing from the last field, the new one is set up after part of its coming on
     const start = swap + (how.pass === true ? TIME.travel + TIME.arrival : TIME.swap * (how.cross ? 1 : 0.6));
-    this.sound.open(swap);
-    this.cue([{ at: now, dur: start - now, lock: true, kind: "lock" }, ...schedule(events, start)]);
-    this.screen.enter(scene.night, events, run.night, this.cues, swap, how.cross);
-    this.where = "night";
+    this.#sound.open(swap);
+    this.#cue([{ at: now, dur: start - now, lock: true, kind: "lock" }, ...schedule(events, start)]);
+    this.#screen.enter(scene.night, events, run.night, this.#cues, swap, how.cross);
+    this.#where = "night";
   }
 
-  private act(action: Action): void {
-    const run = this.run;
-    const now = App.now();
-    if (run === null || locked(this.cues, now)) return; // a press during the wall's move is dropped, not queued
+  #act(action: Action): void {
+    const run = this.#run;
+    const now = App.#now();
+    if (run === null || locked(this.#cues, now)) return; // a press during the wall's move is dropped, not queued
     const done = step(run, action);
     if (done.events.length === 0) return;
     if (action.t === "flick") {
       flicked();
-      this.taught = true;
+      this.#taught = true;
     }
     saveRun(done.run);
-    this.run = done.run;
-    this.cue(schedule(done.events, now));
-    this.screen.play(run.night, done.events, done.run.night, this.cues);
-    this.open = false;
-    this.hands.set(null);
+    this.#run = done.run;
+    this.#cue(schedule(done.events, now));
+    this.#screen.play(run.night, done.events, done.run.night, this.#cues);
+    this.#open = false;
+    this.#hands.set(null);
   }
 
   /** On from a finished night: the next one, by itself. A press on a finished night is taken and does nothing more. */
-  private onward(): void {
-    const run = this.run;
-    if (run?.phase !== "between" || this.where !== "night") return;
+  #onward(): void {
+    const run = this.#run;
+    if (run?.phase !== "between" || this.#where !== "night") return;
     const done = step(run, { t: "next" });
     saveRun(done.run);
-    void this.advance(done.run, done.events, { close: true, cross: true });
+    void this.#advance(done.run, done.events, { close: true, cross: true });
   }
 }
 
