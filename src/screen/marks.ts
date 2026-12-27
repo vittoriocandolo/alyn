@@ -134,7 +134,6 @@ function drawTraces(at: Moment): void {
   const key = (s: { cells: Cell[] } | undefined): string => s?.cells.join(",") ?? "";
   const firstNew = coming.get(key(first));
   const secondNew = coming.get(key(second));
-  const held = Math.max(hand.hold, ...running("pass").map(({ p }) => Math.min(1, p * 1.6)));
   if (first) {
     // drawn as it was drawn while it was the second: the same lines, from the same seed
     if (moving) trace(lines, first, 0.36, 0.5, true, seed + 8000);
@@ -143,7 +142,7 @@ function drawTraces(at: Moment): void {
       // the old second fills in to become the first
       trace(lines, first, 0.36 * (1 - secondNew), 0.5, true, seed + 8000);
       trace(lines, first, secondNew, 0.42, false, seed + 7000);
-    } else trace(lines, first, 1, 0.42 + 0.58 * held, false, seed + 7000);
+    } else trace(lines, first, 1, 0.42 + 0.58 * hand.hold, false, seed + 7000);
   }
   if (second) {
     if (secondNew !== undefined) trace(lines, second, 0.36 * secondNew, 0.5 * flicker(2), true, seed + 8000);

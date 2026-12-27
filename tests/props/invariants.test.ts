@@ -57,6 +57,21 @@ test("five lights, one fate each; none on wall, none sharing a cell; the wall ne
   );
 });
 
+test("while a light is on the field, something can be flicked: at a night's start and after every move", () => {
+  const free = (run: Run): void => {
+    if (run.phase === "night") expect(flicks(run.night).length).toBeGreaterThan(0);
+  };
+  fc.assert(
+    fc.property(seeds, choices, (seed, picks) => {
+      free(newRun(seed).run);
+      play(seed, picks, (_, after) => {
+        free(after);
+      });
+    }),
+    { numRuns: 150 },
+  );
+});
+
 test("every night ends within 56 turns", () => {
   fc.assert(
     fc.property(seeds, (seed) => {

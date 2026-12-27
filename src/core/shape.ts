@@ -73,7 +73,6 @@ function event(v: unknown, at: string): Event {
     "trace",
     "slide",
     "wait",
-    "pass",
     "segment",
     "taken",
     "closed",
@@ -104,7 +103,6 @@ function event(v: unknown, at: string): Event {
       return slide;
     }
     case "wait":
-    case "pass":
       return { t };
     case "taken":
       return {

@@ -268,31 +268,19 @@ test("13. reach grows by one for each light taken in the run, in this night and 
   ).toBe(4);
 });
 
-test("14. when nothing can be flicked the turn passes by itself, as often as needed", () => {
-  // the rules make this nearly unreachable (a light that is not cut off can always move): a light boxed in by others
-  // whose own way out is the trace's cells shows it. Here, two lights stand pressed into a corner with a gate; one is
-  // already on the gate cell, so it can move. Instead check the pass loop directly on the wall.
-  const b = boardOf(made({ wall: [[4, 2]], lights: [[1, 1]], gates: [left(3)], traces }));
-  const events = wallMove(b, new Stream(1));
-  expect(kinds(events)[0]).toBe("segment");
-  // and a run whose night begins with no legal move passes at once: emulate by a field of lights packed in a walled
-  // box with a closed gate, which the cut rule takes; the pass loop then ends the night
-  const run = runOf(
-    made({
-      wall: [
-        [1, 0],
-        [0, 1],
-      ],
-      lights: [
-        [0, 0],
-        [5, 5],
-      ],
-      gates: [left(4)],
-      traces,
-    }),
-  );
-  const done = step(run, flick(1, 0));
-  expect(done.events).toContainEqual({ t: "taken", light: 0, cell: cell(0, 0), how: "cut" });
+test("14. while a light is on the field, something can be flicked: in a queue to a gate, the last on the way", () => {
+  // a corridor along the top, one cell high, its only way out the gate at its left end; three lights fill that end
+  const wall = Array.from({ length: W }, (_, x): [number, number] => [x, 1]);
+  const queue: [number, number][] = [
+    [2, 0],
+    [1, 0],
+    [0, 0],
+  ];
+  const closed = made({ wall: [...wall, [3, 0]], lights: queue, gates: [left(0)] });
+  expect(flicks(closed)).toEqual([{ light: 2, dir: 2, to: cell(0, 0), out: true }]);
+  const freed = step(runOf(closed), flick(2, 2)).run.night;
+  expect(freed.lights.map((l) => l.fate)).toEqual(["field", "field", "out"]);
+  expect(flicks(freed)).toEqual([{ light: 1, dir: 2, to: cell(0, 0), out: true }]);
 });
 
 test("15. the night ends when no light is on the field, after the wall's move", () => {
