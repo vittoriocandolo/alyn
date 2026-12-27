@@ -125,14 +125,12 @@ export default defineConfig({
   },
   test: {
     // Measured over the Node tests and the browser tests in Chromium (V8's coverage is Chromium's), by `pnpm run
-    // verify`. The thresholds are what was measured when they were last raised (21 November 2026): they may rise, never
-    // fall. What no test here reaches is the page itself (main.ts, app.ts), which the whole runs of tools/e2e.ts play
-    // in CI, and the paint worker's own thread.
+    // verify`: every line and every branch. Code no test can reach is removed, not excluded.
     coverage: {
       provider: "v8",
       include: ["src/**"],
       reporter: ["text-summary"],
-      thresholds: { statements: 81, branches: 70, functions: 81, lines: 83 },
+      thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },
     },
     // Two projects (docs/tech.md §11): everything that can run in Node, and the rest in real browsers.
     projects: [
@@ -149,7 +147,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: "browser",
-          include: ["tests/**/*.browser.test.ts"],
+          // the light, the marks and the paint are tested in Node and here: they are drawn by each browser's own arithmetic
+          include: ["tests/**/*.browser.test.ts", "tests/screen/{light,marks,strokes,worker}.test.ts"],
           // On CI (a fresh machine, few cores, drawing in software): one file at a time, and a test that ran out of
           // time once is given a second try. A first run here, before Vite has prepared its dependencies, did run out.
           ...(process.env["CI"] ? { fileParallelism: false, retry: 1 } : {}),

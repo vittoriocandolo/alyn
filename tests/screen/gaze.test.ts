@@ -23,3 +23,24 @@ test("left untouched for five minutes, the lamp never spins round: it stays in r
   // catching up from rest moves it at most about 17 degrees in a frame; the backward spin moved it about 43
   expect(worst).toBeLessThan(25);
 });
+
+test("the focus follows the pointer, and drifts again once it has been still for three seconds, or has gone", () => {
+  const at = layout(1440, 900);
+  const point = { x: 1300, y: 100 };
+  const off = (gaze: Gaze): number => Math.hypot(gaze.focus.x - point.x, gaze.focus.y - point.y);
+  const follow = (gaze: Gaze, from: number, to: number): void => {
+    for (let t = from; t < to; t += 1 / 60) gaze.follow(t, at, false);
+  };
+  const gaze = new Gaze();
+  gaze.aim(point);
+  follow(gaze, 0, 2.9);
+  expect(off(gaze)).toBeLessThan(1);
+  follow(gaze, 2.9, 6);
+  expect(off(gaze)).toBeGreaterThan(100);
+  gaze.aim(point);
+  follow(gaze, 6, 8);
+  expect(off(gaze)).toBeLessThan(1);
+  gaze.aim(null);
+  follow(gaze, 8, 10);
+  expect(off(gaze)).toBeGreaterThan(100);
+});

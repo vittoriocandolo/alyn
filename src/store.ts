@@ -83,15 +83,14 @@ export function saveRun(run: Run, shelf: Shelf | null = browser()): void {
 
 /** Every finished run, oldest first. Entries that are not entries are passed over. */
 export function record(shelf: Shelf | null = browser()): Entry[] {
-  return kept(shelf) ?? [];
+  const there = kept(shelf);
+  return typeof there === "string" ? [] : there;
 }
 
-/** The record: the current one, or the first one if none has been kept since; null if what is there cannot be read. */
-function kept(shelf: Shelf | null): Entry[] | null {
-  const now = read(shelf, RECORD);
-  if (now !== null) return parseRecord(now);
-  const first = read(shelf, RECORD_V1);
-  return first === null ? [] : parseRecord(first);
+/** The record: the current one, or the first one if none has been kept since; its text, if that cannot be read. */
+function kept(shelf: Shelf | null): Entry[] | string {
+  const text = read(shelf, RECORD) ?? read(shelf, RECORD_V1);
+  return text === null ? [] : (parseRecord(text) ?? text);
 }
 
 /**
@@ -100,14 +99,10 @@ function kept(shelf: Shelf | null): Entry[] | null {
  * one damaged value never stops the record for good.
  */
 export function keep(run: Run, shelf: Shelf | null = browser()): void {
-  let all = kept(shelf);
-  if (all === null) {
-    const text = read(shelf, RECORD) ?? read(shelf, RECORD_V1);
-    if (text !== null) setAside(text, shelf);
-    all = [];
-  }
-  all.push({ seed: run.seed, moves: movesOf(run) });
-  write(shelf, RECORD, JSON.stringify(all));
+  const there = kept(shelf);
+  if (typeof there === "string") setAside(there, shelf);
+  const entry: Entry = { seed: run.seed, moves: movesOf(run) };
+  write(shelf, RECORD, JSON.stringify(typeof there === "string" ? [entry] : [...there, entry]));
   remove(shelf, RUN);
 }
 

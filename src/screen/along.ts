@@ -16,7 +16,7 @@ export class Along {
   view = { x: 0, from: 0, to: 0, at: 0, dur: 0 };
   /** The earlier runs, oldest first. */
   runs: readonly Earlier[] = [];
-  /** The next scene comes on by the pass, over this many seconds, rather than by a change in place. */
+  /** How long the pass from the title to the next scene takes, in seconds. */
   passing = 0;
   #w = 1;
   #h = 1;

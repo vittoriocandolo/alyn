@@ -33,8 +33,12 @@ export function program(gl: GL, fragment: string): Program {
   return {
     program: made,
     at: (name) => {
-      if (!found.has(name)) found.set(name, gl.getUniformLocation(made, name));
-      return found.get(name) ?? null;
+      let where = found.get(name);
+      if (where === undefined) {
+        where = gl.getUniformLocation(made, name);
+        found.set(name, where);
+      }
+      return where;
     },
   };
 }

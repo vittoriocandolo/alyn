@@ -5,11 +5,11 @@
 // resize and a lost context in the middle of a change; the end of a run and the next; the first run's hint.
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { App } from "../../src/app.ts";
-import { flicks } from "../../src/core/field.ts";
-import { movesOf, newRun, replay, step } from "../../src/core/step.ts";
+import { STEP, flicks } from "../../src/core/field.ts";
+import { decode, movesOf, newRun, replay, step } from "../../src/core/step.ts";
 import type { Run } from "../../src/core/types.ts";
 import type { Hand } from "../../src/screen/marks.ts";
-import type { Scene, Screen } from "../../src/screen/screen.ts";
+import type { Earlier, Kept, Scene, Screen } from "../../src/screen/screen.ts";
 import type { Sound } from "../../src/sound/sound.ts";
 
 /** A screen that keeps what it is told, and answers at once. */
@@ -20,6 +20,9 @@ class FakeScreen {
   hands: Hand[] = [];
   away = false;
   watched = false;
+  /** The frame under every point, if there is one; and the record, as it was last given. */
+  frame: { key: string; kept: Kept } | null = null;
+  runs: readonly Earlier[] = [];
   show(scene: Scene): Promise<void> {
     this.calls.push(`show ${scene.kind}`);
     this.shown.push(scene);
@@ -38,8 +41,9 @@ class FakeScreen {
     this.calls.push("resize");
     return Promise.resolve();
   }
-  record(): void {
+  record(runs: readonly Earlier[]): void {
     this.calls.push("record");
+    this.runs = runs;
   }
   pass(): void {
     this.calls.push("pass");
@@ -56,14 +60,14 @@ class FakeScreen {
   held(hand: Hand): void {
     this.hands.push(hand);
   }
-  look(): void {
-    this.calls.push("look");
+  look(to: number | { runs: number } | "title" | "field"): void {
+    this.calls.push(`look ${JSON.stringify(to)}`);
   }
-  frameAt(): null {
-    return null;
+  frameAt(): { key: string; kept: Kept } | null {
+    return this.frame;
   }
-  watch(): void {
-    this.calls.push("watch");
+  watch(which: { key: string } | null): void {
+    this.calls.push(`watch ${which?.key ?? "nothing"}`);
   }
   park(): void {
     this.calls.push("park");
@@ -88,7 +92,9 @@ class FakeSound {
   over(): void {
     this.calls.push("over");
   }
-  aside(): void {}
+  aside(away: boolean): void {
+    this.calls.push(away ? "aside" : "back");
+  }
 }
 
 let clock = 0;
@@ -128,6 +134,29 @@ const saved = (): Run | null => {
   const text = items.get("alyn.run.v2");
   return text === undefined ? null : (JSON.parse(text) as Run);
 };
+
+/** A run played as far as `phase`, always by the first move there is. */
+function playedTo(seed: string, phase: Run["phase"]): Run {
+  let { run } = newRun(seed);
+  for (let guard = 0; guard < 400 && run.phase !== phase; guard++) {
+    const flick = flicks(run.night)[0];
+    run = step(run, run.phase === "between" ? { t: "next" } : flick ? { t: "flick", ...flick } : { t: "wait" }).run;
+  }
+  expect(run.phase).toBe(phase);
+  return run;
+}
+
+/** The app, opened, with this run left where it stands, or with none by someone who has played before. */
+async function opened(run: Run | null): Promise<ReturnType<typeof made>> {
+  if (run) items.set("alyn.run.v2", JSON.stringify(run));
+  items.set("alyn.first.v1", "1");
+  const it = made();
+  await it.app.begin();
+  return it;
+}
+
+/** Any press, or any key, at the title. */
+const NOWHERE = { x: -1, y: -1 };
 
 /** The key that lifts light `light`, and the arrow that flicks it `dir`. */
 const keysFor = (light: number, dir: number): [string, string] => [
@@ -201,18 +230,9 @@ test("a resize, or a lost context, in the middle of a change shows the run where
 });
 
 test("a finished run: its frames, then, at a press, it joins the record and a new run begins", async () => {
-  // a whole run, played to its end by always taking the first move
-  let { run } = newRun("ended");
-  for (let guard = 0; guard < 400 && run.phase !== "over"; guard++) {
-    const flick = flicks(run.night)[0];
-    run = step(run, run.phase === "between" ? { t: "next" } : flick ? { t: "flick", ...flick } : { t: "wait" }).run;
-  }
-  expect(run.phase).toBe("over");
+  const run = playedTo("ended", "over");
   expect(replay("ended", movesOf(run))).toEqual(run);
-  items.set("alyn.run.v2", JSON.stringify(run));
-  items.set("alyn.first.v1", "1");
-  const { app, screen, sound } = made();
-  await app.begin();
+  const { app, screen, sound } = await opened(run);
   app.press(1, { x: 0, y: 0 });
   await later(app, 0.1);
   expect(screen.calls).toEqual(expect.arrayContaining(["prepare over", "bring"]));
@@ -225,4 +245,218 @@ test("a finished run: its frames, then, at a press, it joins the record and a ne
   const record = JSON.parse(items.get("alyn.record.v2") ?? "[]") as { seed: string }[];
   expect(record.map((e) => e.seed)).toEqual(["ended"]);
   expect(saved()?.seed).not.toBe("ended");
+});
+
+test("at the title nothing is looked at or watched, and any key but the browser's begins", async () => {
+  const { app, screen } = await opened(null);
+  app.look("title");
+  expect(app.touch(0, 0)).toBe(false);
+  expect(screen.calls).toEqual(["show title", "record"]);
+  app.tick();
+  expect(app.key("F1")).toBe(false);
+  expect(app.key("x")).toBe(true);
+  await later(app, 0.1);
+  expect(screen.calls).toContain("enter");
+  expect(saved()?.seed).toMatch(/^[a-z2-7]{8}$/); // the first run is only for someone's first
+});
+
+test("a light flicked with the pointer is played; one lost, or put down, stays where it is", async () => {
+  const { app, screen } = await opened(null);
+  app.press(1, NOWHERE);
+  await later(app, 12);
+  const run = saved();
+  const flick = run && flicks(run.night)[0];
+  const from = run?.night.lights.find((l) => l.id === flick?.light)?.at;
+  if (!flick || from === null || from === undefined) throw new Error("no move to make");
+  const at = { x: (from % 9) + 0.5, y: Math.floor(from / 9) + 0.5 };
+  const [dx, dy] = STEP[flick.dir];
+  const lift = (): void => {
+    expect(app.press(1, at)).toBe(true);
+    app.move(1, { x: at.x + dx, y: at.y + dy });
+    expect(screen.hands.at(-1)?.ghost).toEqual(flick);
+  };
+  lift();
+  app.lose(1);
+  lift();
+  app.putDown();
+  app.release(1);
+  expect(app.key(" ")).toBe(true);
+  app.keyUp(" "); // a wait let go too soon
+  expect(screen.calls).not.toContain("play");
+  lift();
+  app.release(1);
+  expect(screen.calls).toContain("play");
+  // while the wall moves, nothing is taken; the keys that look along the record always are
+  expect(app.press(1, at)).toBe(false);
+  expect([app.key("1"), app.key("ArrowLeft")]).toEqual([false, true]);
+});
+
+test("a wait held long enough is the wall's move, and the hint is still shown after it", async () => {
+  items.set("alyn.run.v2", JSON.stringify(newRun("first-0").run));
+  const { app, screen } = made();
+  await app.begin();
+  app.press(1, NOWHERE);
+  await later(app, 4);
+  app.key(" ");
+  await later(app, 2);
+  expect(screen.calls).toContain("play");
+  expect(movesOf(saved() as Run)).toBe("w");
+  await later(app, 14);
+  expect(screen.hands.some((h) => h.hint !== null)).toBe(true);
+  const hints = screen.hands.length;
+  app.look("title"); // and it goes when the view does
+  screen.away = true;
+  app.tick();
+  expect(screen.hands.length).toBeGreaterThan(hints);
+  expect(screen.hands.at(-1)?.hint).toBeNull();
+});
+
+test("along the record: the keys that look, the score aside, and back to the field at any other press or key", async () => {
+  const { app, screen, sound } = await opened(newRun("left").run);
+  app.press(1, NOWHERE);
+  await later(app, 6);
+  const looks = (act: () => unknown): string[] => {
+    screen.calls.length = 0;
+    act();
+    return screen.calls;
+  };
+  expect(looks(() => app.key("Home"))).toEqual(['look "title"']);
+  screen.away = true;
+  expect(app.away).toBe(true);
+  expect(looks(() => app.look(-40))).toEqual(["look -40"]);
+  expect(sound.calls.at(-1)).toBe("aside");
+  expect(looks(() => app.key("ArrowLeft"))).toEqual(['look {"runs":-1}']);
+  expect(looks(() => app.key("ArrowRight"))).toEqual(['look {"runs":1}']);
+  expect(looks(() => app.key("End"))).toEqual(['look "field"']);
+  expect(looks(() => app.key("1"))).toEqual(['look "field"']);
+  expect(looks(() => app.press(1, NOWHERE))).toEqual(['look "field"']);
+  screen.away = false;
+  app.look("field");
+  expect(sound.calls.at(-1)).toBe("back");
+});
+
+test("a press on a finished night's frame plays it again, and a press while it plays stops it", async () => {
+  const { app, screen } = await opened(newRun("left").run);
+  app.press(1, NOWHERE);
+  await later(app, 0.1);
+  expect(app.touch(5, 5)).toBe(false);
+  screen.frame = { key: "column/1", kept: { night: newRun("left").run.night, seed: 1 } };
+  expect(app.touch(5, 5)).toBe(true);
+  screen.watched = true;
+  expect(app.touch(5, 5)).toBe(true);
+  expect(screen.calls.slice(-2)).toEqual(["watch column/1", "watch nothing"]);
+});
+
+test("a finished night gives way to the next by itself, or at a press or a key", async () => {
+  const run = playedTo("onward", "between");
+  for (const go of [
+    undefined,
+    (app: App) => app.press(1, NOWHERE),
+    (app: App) => app.key("Enter"),
+    (app: App) => app.key(" "),
+  ]) {
+    const { app, screen, sound } = await opened(run);
+    app.press(1, NOWHERE);
+    for (let k = 0; k < 6; k++) await Promise.resolve();
+    clock += 60; // long past the hold, before any frame
+    expect(app.key("x")).toBe(true); // taken, and nothing comes of it
+    expect(app.key("ArrowLeft")).toBe(true);
+    expect(screen.calls).not.toContain("close");
+    if (go) expect(go(app)).toBe(true);
+    await later(app, 0.1);
+    expect(screen.calls).toContain("close");
+    expect(sound.calls).toContain("close");
+    expect(saved()?.night.n).toBe(run.night.n + 1);
+  }
+});
+
+test("the last night of a run ends in its frames, as it is played", async () => {
+  // a run one action from its end
+  const moves = movesOf(playedTo("ended", "over"));
+  const run = replay("ended", moves.slice(0, -1));
+  const { app, screen, sound } = await opened(run);
+  app.press(1, NOWHERE);
+  await later(app, 6);
+  const last = decode(moves.slice(-1));
+  if (last?.t !== "flick") throw new Error("the run does not end in a flick");
+  for (const key of [...keysFor(last.light, last.dir), "Enter"]) app.key(key);
+  expect(saved()?.phase).toBe("over");
+  clock += 60; // the run is over, and no frame has come since: a press is taken, and nothing comes of it
+  expect(app.press(1, NOWHERE)).toBe(true);
+  expect(screen.calls).not.toContain("prepare over");
+  await later(app, 0.3);
+  expect(screen.calls).toEqual(expect.arrayContaining(["close", "prepare over", "bring"]));
+  expect(screen.calls.filter((c) => c === "pass")).toHaveLength(1); // the one from the title
+  expect(sound.calls).toEqual(expect.arrayContaining(["close", "over"]));
+  // its frames are still coming together: a press waits for them; the record can be looked along
+  expect(app.press(1, NOWHERE)).toBe(false);
+  expect(app.key("ArrowLeft")).toBe(true);
+  await later(app, 10);
+  expect(app.key("x")).toBe(true);
+  await later(app, 0.1);
+  expect(saved()?.seed).not.toBe("ended");
+});
+
+test("the record: a run is replayed when its frames are looked at, and once", async () => {
+  const run = playedTo("ended", "over");
+  items.set("alyn.record.v2", JSON.stringify([{ seed: run.seed, moves: movesOf(run) }]));
+  const { screen } = await opened(null);
+  const [first] = screen.runs;
+  expect(first?.frames.map((f) => f.night)).toEqual([...run.finished, run.night]);
+  expect(first?.whole).toBe(run.night.lights.every((l) => l.fate === "out"));
+  const again = await opened(null);
+  expect(again.screen.runs[0]?.frames).toBe(first?.frames);
+});
+
+test("a change of scene overtaken by a resize stops, whichever it was", async () => {
+  for (const [run, shows] of [
+    [newRun("left").run, "show night"],
+    [playedTo("ended", "over"), "show over"],
+  ] as const) {
+    const { app, screen, sound } = await opened(run);
+    app.press(1, NOWHERE);
+    expect(app.key("x")).toBe(false); // it is under way
+    app.resize(800, 500, true);
+    await later(app, 0.1);
+    expect(screen.calls).toContain(shows);
+    expect(screen.calls).not.toContain("bring");
+    expect(sound.calls.filter((c) => c === "begin")).toHaveLength(2);
+    expect(sound.calls.includes("over")).toBe(run.phase === "over");
+  }
+});
+
+test("a context lost at the title, or with everything at rest, comes back as it stood, and the sound goes on", async () => {
+  const { app, sound } = await opened(newRun("left").run);
+  const title = new FakeScreen();
+  app.restore(title as unknown as Screen);
+  expect(title.calls).toEqual(["record", "show title"]);
+  app.press(1, NOWHERE);
+  await later(app, 6);
+  const heard = sound.calls.length;
+  const night = new FakeScreen();
+  app.restore(night as unknown as Screen);
+  expect(night.calls).toEqual(["record", "show night", "park"]);
+  app.resize(800, 500);
+  expect(night.calls.at(-1)).toBe("resize");
+  expect(sound.calls).toHaveLength(heard);
+  const ended = await opened(playedTo("ended", "over"));
+  ended.app.press(1, NOWHERE);
+  await later(ended.app, 10);
+  const over = new FakeScreen();
+  const before = ended.sound.calls.length;
+  ended.app.restore(over as unknown as Screen);
+  expect(over.calls).toEqual(["record", "show over", "park"]);
+  expect(ended.sound.calls).toHaveLength(before);
+});
+
+test("the end of a run is shown with the lights that came through, each with its ticks", async () => {
+  const run = replay("w19", "ideqmfohemge.oaigegjijiwslj.cgnkowwwwsrswlik.hpcatjlilwrqrst.chjqlilono");
+  const { app, screen } = await opened(run);
+  app.press(1, NOWHERE);
+  await later(app, 0.1);
+  const scene = screen.prepared.at(-1);
+  if (scene?.kind !== "over") throw new Error("the end is not shown");
+  expect(scene.survivors).toEqual(run.night.lights.map(({ id, ticks }) => ({ id, ticks })));
+  expect(scene.survivors).toHaveLength(5);
+  expect(scene.frames).toHaveLength(5);
 });

@@ -24,9 +24,9 @@ pnpm run verify
 `verify` runs the format and lint and type checks, the Markdown's format (mdformat, wrapped at 120 as the code is), the
 spelling of code and documentation (typos, in British English with -ize (Oxford spelling): the -ize words in use are
 listed in `_typos.toml`), every test (some in Chromium, Firefox and WebKit), the build, the size budget and the
-readability of the paint, and holds the tests' coverage at what it was (it may rise, never fall: raise the thresholds in
-`vite.config.ts` when it does). A change is ready when it passes. The browser tests that play whole runs are slower and
-run in CI: `pnpm exec vp build && node tools/e2e.ts chromium` runs them by hand.
+readability of the paint, and requires every line and every branch of `src/` to run in the tests; code no test can reach
+is removed, not excluded. A change is ready when it passes. The browser tests that play whole runs are slower and run in
+CI: `pnpm exec vp build && node tools/e2e.ts chromium` runs them by hand.
 
 `pnpm exec vp check --fix` formats the code, `pnpm run markdown` the Markdown, and `pnpm run spelling` checks the
 spelling alone.

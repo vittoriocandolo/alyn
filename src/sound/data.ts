@@ -5,8 +5,9 @@ import glyphs from "../../data/glyphs.json" with { type: "json" };
 import sound from "../../data/sound.json" with { type: "json" };
 
 export const S = sound;
-/** Each light's note and swell: its glyph pulses on the same cycle. */
-export const NOTES: readonly { hz: number; swell: number }[] = glyphs.map((g) => ({
+/** A light's note, and how long its swell is in seconds: its glyph pulses on the same cycle. */
+export type Note = { hz: number; swell: number };
+export const NOTES: readonly Note[] = glyphs.map((g) => ({
   hz: g.hz,
   swell: g.pulse,
 }));
@@ -27,17 +28,15 @@ export function onePole(ctx: BaseAudioContext, hz: number): IIRFilterNode {
 
 /** The score's own randomness: the same every time, so that what is measured is what is heard. */
 export class Dice {
-  #s: number;
-  constructor(seed: number) {
-    this.#s = seed >>> 0 || 1;
-  }
+  #s = 22222;
   next(): number {
     this.#s ^= this.#s << 13;
     this.#s ^= this.#s >>> 17;
     this.#s ^= this.#s << 5;
     return ((this.#s >>> 0) % 1_000_000) / 1_000_000;
   }
-  between([a, b]: readonly number[]): number {
-    return (a ?? 0) + ((b ?? 0) - (a ?? 0)) * this.next();
+  between(range: readonly number[]): number {
+    const [a, b] = range as [number, number];
+    return a + (b - a) * this.next();
   }
 }

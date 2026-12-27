@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import { H, W } from "../src/core/field.ts";
 import { asNight } from "../src/core/shape.ts";
-import { Lines, drawFrame, drawNight } from "../src/screen/light.ts";
+import { Lines, NET, drawFrame, drawNight } from "../src/screen/light.ts";
 import { Paint, paintWall } from "../src/screen/paint.ts";
 import { encode } from "./png.ts";
 import { compose, develop, fuse, tear } from "./reference/lens.ts";
@@ -22,7 +22,7 @@ const cell = 384, // a multiple of 12, as every cell is; 2.7 cells across the ic
   seed = 4242;
 const night = asNight(JSON.parse(fs.readFileSync("reference/fixtures/night-3-in-progress.json", "utf8")));
 const lines = new Lines(w, h, m, m, cell);
-drawNight(lines, night, seed, { under: true, net: 1.5 });
+drawNight(lines, night, seed, { net: NET, flare: false });
 drawFrame(lines, night);
 const light = compose(lines);
 tear(light, w, m, m, m + W * cell, m + H * cell, seed + 9);

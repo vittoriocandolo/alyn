@@ -130,7 +130,7 @@ export function asNight(value: unknown, at = "night"): Night {
   if (traces.length > 2) throw new ShapeError(`${at}.traces: more than two`);
   const ls = arr(o["lights"], `${at}.lights`).map((l, i) => aLight(l, `${at}.lights[${i}]`));
   // the lights that started this night, in id order (docs/tech.md §3.7): five on the first, fewer once some are lost
-  if (ls.length === 0 || ls.some((l, i) => i > 0 && l.id <= (ls[i - 1]?.id ?? -1)))
+  if (ls.length === 0 || ls.some((l, i) => i > 0 && l.id <= (ls[i - 1] as Light).id))
     throw new ShapeError(`${at}.lights: not one to five lights, in id order`);
   return {
     n: int(o["n"], `${at}.n`, 1, 5),

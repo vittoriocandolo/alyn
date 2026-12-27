@@ -8,7 +8,7 @@ import type { Cue } from "../director/director.ts";
 import { progress } from "../director/director.ts";
 import { C, DIRS, H } from "./data.ts";
 import type { RGB } from "./data.ts";
-import { FRAME_SEED, Lines, drawFrame, drawGlyph, resting, streak, trace } from "./light.ts";
+import { FRAME_SEED, Lines, drawFrame, drawGlyph, resting, streak, ticksOf, trace } from "./light.ts";
 import { cellCentre } from "./layout.ts";
 import { hash } from "./noise.ts";
 
@@ -26,7 +26,7 @@ export type Hand = {
    * The first run's hint: a faint afterimage of this flick, slid as far as `p` (0..1, out by 0.4, then fading). Only
    * ever a light getting out.
    */
-  hint?: { flick: Flick; p: number } | null;
+  hint: { flick: Flick; p: number } | null;
 };
 
 export const NO_HAND: Hand = { lifted: null, ghost: null, hold: 0, jolt: null, hint: null };
@@ -47,6 +47,8 @@ const mixRGB = (a: RGB, b: RGB, t: number): RGB => [
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
 ];
+type CueOf<K extends Cue["kind"]> = Extract<Cue, { kind: K }>;
+
 /** How long a slide's afterimage takes to fade once the light has stopped, in seconds. */
 const AFTERIMAGE = 0.35;
 const JOLT = 0.12;
@@ -65,7 +67,7 @@ type Moment = {
   X: (c: Cell) => number;
   Y: (c: Cell) => number;
   /** The cues of a kind that are under way now, with how far each has come. */
-  running: (kind: Cue["kind"]) => { cue: Cue; p: number }[];
+  running: <K extends Cue["kind"]>(kind: K) => { cue: CueOf<K>; p: number }[];
   /** An unsteady brightness, thirty times a second. */
   flicker: (k: number) => number;
   /** How many nights a light has come through. */
@@ -100,14 +102,13 @@ export function drawLive(
     living: [],
     X: (c) => cellCentre(c, ox, oy, cell).x,
     Y: (c) => cellCentre(c, ox, oy, cell).y,
-    running: (kind) =>
+    running: <K extends Cue["kind"]>(kind: K) =>
       cues.flatMap((cue) => {
-        if (cue.kind !== kind) return [];
-        const p = progress(cue, now);
-        return p === null ? [] : [{ cue, p }];
+        const p = cue.kind === kind ? progress(cue, now) : null;
+        return p === null ? [] : [{ cue: cue as CueOf<K>, p }];
       }),
     flicker: (k) => (steady ? 1 : 0.75 + 0.5 * hash(k, Math.floor(now * 30), seed)),
-    ticks: (id) => view.lights.find((l) => l.id === id)?.ticks ?? 0,
+    ticks: (id) => ticksOf(view, id),
   };
   drawTraces(at);
   drawField(at, whoIsHidden(at));
@@ -130,7 +131,7 @@ function drawTraces(at: Moment): void {
   const [first, second] = view.traces;
   const moving = cues.some((c) => (c.kind === "flare" || (c.kind === "brush" && !c.seed)) && progress(c, now) !== null);
   const coming = new Map<string, number>();
-  for (const { cue, p } of running("trace")) if (cue.kind === "trace") coming.set(cue.segment.cells.join(","), p);
+  for (const { cue, p } of running("trace")) coming.set(cue.segment.cells.join(","), p);
   const key = (s: { cells: Cell[] } | undefined): string => s?.cells.join(",") ?? "";
   const firstNew = coming.get(key(first));
   const secondNew = coming.get(key(second));
@@ -154,8 +155,7 @@ function drawTraces(at: Moment): void {
 function whoIsHidden(at: Moment): Set<number> {
   const { view, cues, now, running } = at;
   const hidden = new Set<number>();
-  for (const kind of ["slide", "stop", "cut"] as const)
-    for (const { cue } of running(kind)) if ("light" in cue) hidden.add(cue.light);
+  for (const kind of ["slide", "stop", "cut"] as const) for (const { cue } of running(kind)) hidden.add(cue.light);
   for (const cue of cues)
     if (cue.kind === "walled" && now >= cue.at && view.lights.some((l) => l.id === cue.light && l.fate === "field"))
       hidden.add(cue.light);
@@ -199,15 +199,15 @@ function drawSlides(at: Moment): void {
   for (const cue of cues) {
     if (cue.kind !== "slide") continue;
     const end = cue.at + cue.dur;
-    const stop = cues.find((c) => c.kind === "stop" && c.e === cue.e);
-    const settled = stop ? stop.at + stop.dur : end;
+    const stop = cues.find((c) => c.kind === "stop" && c.e === cue.e) as Cue; // every slide has one
+    const settled = stop.at + stop.dur;
     if (now < cue.at || now > settled + AFTERIMAGE) continue;
     const ax = X(cue.from),
       ay = Y(cue.from);
     let bx = X(cue.to),
       by = Y(cue.to);
     if (cue.out) {
-      const rest = resting(
+      const rests = resting(
         {
           ...view,
           events: [
@@ -218,8 +218,8 @@ function drawSlides(at: Moment): void {
         ox,
         oy,
         cell,
-      ).find((r) => r.light === cue.light);
-      if (rest) [bx, by] = [rest.x, rest.y];
+      );
+      ({ x: bx, y: by } = rests.find((r) => r.light === cue.light) as { x: number; y: number });
     }
     const p = Math.min(1, (now - cue.at) / cue.dur);
     let x = ax + (bx - ax) * easeOut(p),
@@ -228,7 +228,7 @@ function drawSlides(at: Moment): void {
     const fade = now <= end ? 1 : Math.max(0, 1 - (now - end) / (settled - end + AFTERIMAGE));
     streak(lines, ax, ay, x, y, cell * 0.16, C.trail, 0.02 * fade, 0.3 * fade, seed + 400 + cue.e);
     if (now > settled) continue; // committed: the night draws it now
-    if (now > end && !cue.out && stop) {
+    if (now > end && !cue.out) {
       const [dx, dy] = DIRS[cue.dir];
       const over = line * Math.sin(Math.PI * Math.min(1, (now - stop.at) / stop.dur));
       x += dx * over;
@@ -286,7 +286,7 @@ function drawArrivals(at: Moment): void {
       y = from.y + (cy - from.y) * f;
       if (gone > 0) streak(lines, from.x, from.y, x, y, cell * 0.16, C.trail, 0.02, k, seed + 500 + cue.light);
     } else {
-      const f = second > 0 ? (gone - first) / second : 1;
+      const f = (gone - first) / second; // never 0: it waited outside the field, and its place is inside
       x = cx + (tx - cx) * f;
       y = cy + (ty - cy) * f;
       if (first > 0) streak(lines, from.x, from.y, cx, cy, cell * 0.16, C.trail, 0.02, k * 0.6, seed + 500 + cue.light);
@@ -313,7 +313,6 @@ function drawArrivals(at: Moment): void {
 function drawWalledIn(at: Moment): void {
   const { lines, view, seed, X, Y, running, ticks } = at;
   for (const { cue, p } of running("walled")) {
-    if (cue.kind !== "walled") continue;
     if (p < 0.2) {
       const q = p / 0.2;
       drawGlyph(
@@ -342,13 +341,11 @@ function drawCutOff(at: Moment): void {
   const { lines, seed, X, Y, running, ticks } = at;
   const { oy } = at.lines;
   for (const { cue, p } of running("cut")) {
-    if (cue.kind !== "cut") continue;
     const x = X(cue.cell),
       y = Y(cue.cell);
     drawGlyph(lines, x, y, cue.light, C.taken, 1.35 * Math.min(1, p * 1.5), seed + 300 + cue.light, {
       ticks: ticks(cue.light),
-      drain: 0.7 * easeOut(p),
-      top: Math.round(oy),
+      drain: { cells: 0.7 * easeOut(p), top: Math.round(oy) },
     });
     if (p < 0.6)
       drawGlyph(lines, x, y, cue.light, C.white, 1.5 * (1 - p / 0.6) ** 2, seed + 300 + cue.light, {
@@ -364,11 +361,11 @@ function drawHint(at: Moment): void {
   const hint = hand.hint;
   if (!hint) return;
   const f = hint.flick;
-  const from = view.lights.find((l) => l.id === f.light)?.at;
-  if (from === null || from === undefined) return;
+  const from = view.lights.find((l) => l.id === f.light)?.at ?? null;
+  if (from === null) return;
   const [dx, dy] = DIRS[f.dir];
-  const ex = X(f.to) + (f.out ? dx * cell : 0),
-    ey = Y(f.to) + (f.out ? dy * cell : 0);
+  const ex = X(f.to) + dx * cell,
+    ey = Y(f.to) + dy * cell;
   const along = easeInOut(Math.min(1, hint.p / 0.4));
   const fade = hint.p < 0.4 ? 1 : (1 - (hint.p - 0.4) / 0.6) ** 2;
   const x = X(from) + (ex - X(from)) * along,
@@ -385,8 +382,8 @@ function drawGhost(at: Moment): void {
   const { cell } = at.lines;
   const g = hand.ghost;
   if (g === null) return;
-  const from = view.lights.find((l) => l.id === g.light)?.at;
-  if (from === null || from === undefined) return;
+  const from = view.lights.find((l) => l.id === g.light)?.at ?? null;
+  if (from === null) return;
   const [dx, dy] = DIRS[g.dir];
   const ex = X(g.to) + (g.out ? dx * cell : 0),
     ey = Y(g.to) + (g.out ? dy * cell : 0);

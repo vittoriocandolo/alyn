@@ -5,7 +5,7 @@ import { expect, test } from "vite-plus/test";
 import { flicks } from "../../src/core/field.ts";
 import { movesOf, newRun, replay, step, survivorsOf } from "../../src/core/step.ts";
 import type { Run } from "../../src/core/types.ts";
-import { firstTime, flicked, keep, record, saveRun, savedRun } from "../../src/store.ts";
+import { firstTime, flicked, keep, mute, muted, paced, record, saveRun, savedRun } from "../../src/store.ts";
 import type { Shelf } from "../../src/store.ts";
 
 const shelf = (): Shelf & { items: Map<string, string> } => {
@@ -100,6 +100,7 @@ test("the first record is read, its survivors dropped, and kept on in the new on
 test("a record that cannot be read is set aside as it was, and a new one begins with the run", () => {
   const s = shelf();
   s.items.set("alyn.record.v2", "rubbish");
+  expect(record(s)).toEqual([]);
   const run = played("record", (r) => r.phase === "over");
   saveRun(run, s);
   keep(run, s);
@@ -111,6 +112,15 @@ test("a record that cannot be read is set aside as it was, and a new one begins 
   keep(next, s);
   expect(record(s).map((e) => e.seed)).toEqual(["record", "next"]);
   expect(s.items.get("alyn.record.unread")).toBe("rubbish");
+});
+
+test("a first record that cannot be read is set aside too, and what is not a list is not a record", () => {
+  const s = shelf();
+  s.items.set("alyn.record.v1", '{"seed":"first"}');
+  const run = played("next", (r) => r.phase === "over");
+  keep(run, s);
+  expect(s.items.get("alyn.record.unread")).toBe('{"seed":"first"}');
+  expect(record(s).map((e) => e.seed)).toEqual(["next"]);
 });
 
 test("every record that cannot be read is kept, each once, beside the ones set aside before it", () => {
@@ -144,6 +154,32 @@ test("with storage blocked the game plays and forgets", () => {
   expect(firstTime(null)).toBe(false);
 });
 
+test("a storage that cannot even be looked at is a blocked one", () => {
+  const usual = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get: () => {
+      throw new Error("not allowed");
+    },
+  });
+  try {
+    mute(true);
+    expect([savedRun(), record(), firstTime(), muted(), paced()]).toEqual([null, [], false, false, 0]);
+  } finally {
+    if (usual) Object.defineProperty(globalThis, "localStorage", usual);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
+test("sound switched off stays off, and on again stays on", () => {
+  const s = shelf();
+  expect(muted(s)).toBe(false);
+  mute(true, s);
+  expect(muted(s)).toBe(true);
+  mute(false, s);
+  expect(muted(s)).toBe(false);
+});
+
 test("the first run is the first only once", () => {
   const s = shelf();
   expect(firstTime(s)).toBe(true);
@@ -156,10 +192,7 @@ test("a record entry whose moves do not all read is passed over, not replayed as
   const run = played("kept", (r) => r.phase === "over");
   s.items.set(
     "alyn.record.v2",
-    JSON.stringify([
-      { seed: "kept", moves: movesOf(run) },
-      { seed: "torn", moves: "ab?c" },
-    ]),
+    JSON.stringify([{ seed: "kept", moves: movesOf(run) }, { seed: "torn", moves: "ab?c" }, null, 7]),
   );
   expect(record(s).map((e) => e.seed)).toEqual(["kept"]);
 });

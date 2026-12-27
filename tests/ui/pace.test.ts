@@ -90,3 +90,13 @@ test("a remembered step is forgotten after a week, and one kept in the old way i
   items.set("alyn.pace.v2", "3");
   expect(paced(shelf, 1000)).toBe(0);
 });
+
+test("after a resize the pace starts its count again once the screen has settled", () => {
+  const p = new Pace();
+  const { at } = run(p, 0, 1 / 30, WINDOW - 1); // slow, and one frame short of a step down
+  p.quiet(at);
+  const settling = run(p, at, 1 / 30, Math.ceil(SETTLE * 30));
+  expect(settling.steps).toBe(0);
+  expect(run(p, settling.at, 1 / 30, WINDOW - 1).steps).toBe(0); // the frames before it are forgotten
+  expect(p.step).toBe(0);
+});
