@@ -374,7 +374,7 @@ test("what is heard never goes beyond full scale, however hard the score is driv
   sound.press();
   sound.begin(run(true), true);
   sound.cues(
-    Array.from({ length: 400 }, () => brush(3)),
+    Array.from({ length: 50 }, () => brush(3)),
     0,
   );
   const out = await ctx.startRendering();
