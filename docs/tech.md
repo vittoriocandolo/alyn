@@ -589,6 +589,8 @@ The fixtures are frozen, and the reference renderer reads them only.
   engine under −1 dB.
 - **Input** (`tests/ui`): the aim's state machine, by synthetic pointer and key events, including a lost pointer and a
   press during a lock.
+- **The app on a real screen** (`tests/ui/app.browser.test.ts`, three browsers): a run left in mid-night, or at its end,
+  comes back from the title and is played on.
 - **Browsers** (`tools/e2e.ts`, against the build, in any of Chromium, Firefox and WebKit): a whole run by pointer; a
   whole run by keyboard; a reload in mid-night that resumes; the pass and the record; a resize in mid-night; a lost and
   restored WebGL context; an error that stops the game in sight. Not part of `pnpm run verify` (in software drawing a
