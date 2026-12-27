@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Vittorio Candolo
 // SPDX-License-Identifier: GPL-3.0-or-later
 // docs/tech.md §11.2: what holds for any seed and any sequence of legal actions.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, test } from "vite-plus/test";
 import { flicks } from "../../src/core/field.ts";
 import { encode, movesOf, newRun, replay, step } from "../../src/core/step.ts";
@@ -30,8 +30,8 @@ function play(seed: string, choices: number[], check: (before: Run, after: Run) 
 const seeds = fc.string({ minLength: 1, maxLength: 8 });
 const choices = fc.array(fc.nat(40), { minLength: 1, maxLength: 160 });
 
-test("five lights, one fate each; none on wall, none sharing a cell; the wall never shrinks; no one returns", () => {
-  fc.assert(
+test("five lights, one fate each; none on wall, none sharing a cell; the wall never shrinks; no one returns", async () => {
+  await fc.assert(
     fc.property(seeds, choices, (seed, picks) => {
       const takenEver = new Set<number>();
       play(seed, picks, (before, after) => {
@@ -57,11 +57,11 @@ test("five lights, one fate each; none on wall, none sharing a cell; the wall ne
   );
 });
 
-test("while a light is on the field, something can be flicked: at a night's start and after every move", () => {
+test("while a light is on the field, something can be flicked: at a night's start and after every move", async () => {
   const free = (run: Run): void => {
     if (run.phase === "night") expect(flicks(run.night).length).toBeGreaterThan(0);
   };
-  fc.assert(
+  await fc.assert(
     fc.property(seeds, choices, (seed, picks) => {
       free(newRun(seed).run);
       play(seed, picks, (_, after) => {
@@ -72,8 +72,8 @@ test("while a light is on the field, something can be flicked: at a night's star
   );
 });
 
-test("every night ends within 56 turns", () => {
-  fc.assert(
+test("every night ends within 56 turns", async () => {
+  await fc.assert(
     fc.property(seeds, (seed) => {
       // waiting only: the slowest a night can go
       let { run } = newRun(seed);
@@ -88,8 +88,8 @@ test("every night ends within 56 turns", () => {
   );
 });
 
-test("save, load and continue equals continue", () => {
-  fc.assert(
+test("save, load and continue equals continue", async () => {
+  await fc.assert(
     fc.property(seeds, choices, choices, (seed, first, rest) => {
       const { run } = play(seed, first, () => {});
       const loaded = JSON.parse(JSON.stringify(run)) as Run;
@@ -111,8 +111,8 @@ test("save, load and continue equals continue", () => {
   );
 });
 
-test("a record entry replays to the run that was played", () => {
-  fc.assert(
+test("a record entry replays to the run that was played", async () => {
+  await fc.assert(
     fc.property(seeds, choices, (seed, picks) => {
       const { run, moves } = play(seed, picks, () => {});
       expect(replay(seed, moves)).toEqual(run);
@@ -121,8 +121,8 @@ test("a record entry replays to the run that was played", () => {
   );
 });
 
-test("a run's moves can be read back from its events", () => {
-  fc.assert(
+test("a run's moves can be read back from its events", async () => {
+  await fc.assert(
     fc.property(seeds, choices, (seed, picks) => {
       const { run, moves } = play(seed, picks, () => {});
       expect(movesOf(run)).toBe(moves);
