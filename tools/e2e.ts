@@ -233,6 +233,8 @@ for (const name of wanted.length ? wanted : (["chromium"] as const)) {
     // the canvas is read after it is shown, so its buffer is kept
     await keepCanvas(context);
     const page = await context.newPage();
+    // a reload first waits for the old page's software drawing to end: 15 s on two cores, over 30 s on a slow runner
+    page.setDefaultNavigationTimeout(120_000);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(address);
