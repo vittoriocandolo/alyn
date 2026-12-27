@@ -28,7 +28,7 @@ export async function keepCanvas(context: BrowserContext): Promise<void> {
 export function lightAt(night: Night, light: number, w: number, h: number): { x: number; y: number; cell: number } {
   const { ox, oy, cell } = layout(w, h);
   const at = night.lights.find((l) => l.id === light)?.at;
-  if (at === null || at === undefined) throw new Error(`Light ${light} is not on the field`);
+  if (at === null || at === undefined) throw new Error(`light ${light} is not on the field`);
   return { x: ox + ((at % W) + 0.5) * cell, y: oy + (Math.floor(at / W) + 0.5) * cell, cell };
 }
 

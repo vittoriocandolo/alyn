@@ -125,7 +125,7 @@ function main(): void {
   for (let n = 1; n <= 5; n++) {
     const row = which.map((name) => {
       const bot = BOTS[name];
-      if (!bot) throw new Error(`No bot called ${name}`);
+      if (!bot) throw new Error(`no bot is called ${name}`);
       const t = alone(bot, n, runs);
       return `${name} ${f(t.out / runs, 2)} | ${f((100 * t.all) / runs, 0)}% | ${f(t.moves / runs)} | ${f((100 * t.wall) / runs, 0)}%`;
     });
@@ -137,7 +137,7 @@ function main(): void {
   );
   for (const name of which) {
     const bot = BOTS[name];
-    if (!bot) throw new Error(`No bot called ${name}`);
+    if (!bot) throw new Error(`no bot is called ${name}`);
     const t = simulate(bot, runs);
     const nights = t.outByNight.map((o, k) => f(o / Math.max(1, t.startedByNight[k] ?? 0), 2)).join(" ");
     console.log(

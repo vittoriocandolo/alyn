@@ -59,7 +59,7 @@ const standing = (board: Board, c: Cell): Light | undefined =>
 
 /** Where a light on the field stands. A light on the field always stands somewhere: if one ever does not, say so. */
 export function standsAt(light: Light): Cell {
-  if (light.at === null) throw new Error(`Light ${light.id} is on the field and stands nowhere`);
+  if (light.at === null) throw new Error(`light ${light.id} is on the field and stands nowhere`);
   return light.at;
 }
 

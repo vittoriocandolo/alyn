@@ -1,0 +1,10 @@
+# The spelling checker, typos, the same as the other repositories use: pinned by uv.lock, kept current by Dependabot,
+# run by `pnpm run spelling` (CONTRIBUTING.md), with the words and exceptions in _typos.toml.
+[project]
+name = "alyn-spelling"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["typos>=1.52.2"]
+
+[tool.uv]
+package = false # tools only: nothing here is built or installed

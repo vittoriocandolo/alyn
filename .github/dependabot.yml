@@ -1,5 +1,5 @@
-# Weekly, grouped, and never a release younger than a week: the dependencies of the game, the Markdown formatter, and
-# the actions that check and publish it. Every update goes through CI like any other change.
+# Weekly, grouped, and never a release younger than a week: the dependencies of the game, the Markdown formatter, the
+# spelling checker, and the actions that check and publish it. Every update goes through CI like any other change.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -32,6 +32,15 @@ updates:
         versions: [">=0.8"]
       - dependency-name: mdformat-frontmatter
         versions: [">=2.2"]
+  - package-ecosystem: uv
+    directory: /tools/spelling
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      spelling:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

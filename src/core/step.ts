@@ -11,7 +11,7 @@ import type { Action, Cell, Event, Gate, Light, Night, Run } from "./types.ts";
 type NightRule = (typeof nights)[number];
 const rule = (n: number): NightRule => {
   const found = nights[n - 1];
-  if (found === undefined) throw new Error(`There is no night ${n}`);
+  if (found === undefined) throw new Error(`there is no night ${n}`);
   return found;
 };
 
@@ -42,7 +42,7 @@ export function setUp(
     if (lights === null) continue;
     return withTraces(n, r, rng.wall, seeds, gates, lights);
   }
-  throw new Error(`Night ${n} cannot be set up: after ${ATTEMPTS} tries its table (data/nights.json) leaves no room`);
+  throw new Error(`night ${n} cannot be set up: after ${ATTEMPTS} tries its table (data/nights.json) leaves no room`);
 }
 
 /** 1. The seeds, far enough apart; or null if they would not all fit. */

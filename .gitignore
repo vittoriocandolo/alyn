@@ -8,6 +8,7 @@ test-results/
 
 # Tool caches
 __pycache__/
+.venv/
 
 # OS and logs
 .DS_Store

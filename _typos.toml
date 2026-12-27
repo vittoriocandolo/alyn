@@ -35,4 +35,5 @@ extend-exclude = [
   "LICENSE", # the licence's own text, as its authors wrote it
   "pnpm-lock.yaml", # written by pnpm
   "tools/markdown/uv.lock", # written by uv
+  "tools/spelling/uv.lock", # written by uv
 ]

@@ -1,8 +1,8 @@
-# Every pull request and push to main: everything `pnpm run verify` runs (the check, the tests in Chromium, Firefox and
-# WebKit with their coverage held, the build, the size budget, the paint's readability), the browser tests that play
-# whole runs (tools/e2e.ts), and an audit of these workflows. A push to main is then built again, without any cache,
-# and published to GitHub Pages, only once all three have passed. With the account's GitHub Pages site on a custom
-# domain, a repository named `alyn` is served at <domain>/alyn.
+# Every pull request and push to main: everything `pnpm run verify` runs (the check, the Markdown and its spelling, the
+# tests in Chromium, Firefox and WebKit with their coverage held, the build, the size budget, the paint's readability),
+# the browser tests that play whole runs (tools/e2e.ts), and an audit of these workflows. A push to main is then built
+# again, without any cache, and published to GitHub Pages, only once all three have passed. With the account's GitHub
+# Pages site on a custom domain, a repository named `alyn` is served at <domain>/alyn.
 # Node's version is `.node-version`'s; pnpm's is `packageManager` in package.json.
 name: CI
 
@@ -30,7 +30,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

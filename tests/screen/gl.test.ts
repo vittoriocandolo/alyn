@@ -22,11 +22,11 @@ test("a shader that does not compile says why, or that it did not compile when i
   expect(() => program(failing(false, true, "ERROR: 0:1: 'x' : undeclared"), "")).toThrow(
     "ERROR: 0:1: 'x' : undeclared",
   );
-  expect(() => program(failing(false, true, ""), "")).toThrow("A shader did not compile");
-  expect(() => program(failing(false, true, null), "")).toThrow("A shader did not compile");
+  expect(() => program(failing(false, true, ""), "")).toThrow("a shader did not compile");
+  expect(() => program(failing(false, true, null), "")).toThrow("a shader did not compile");
 });
 
 test("a program that does not link says why, or that it did not link when its log is empty", () => {
   expect(() => program(failing(true, false, "link failed"), "")).toThrow("link failed");
-  expect(() => program(failing(true, false, ""), "")).toThrow("A program did not link");
+  expect(() => program(failing(true, false, ""), "")).toThrow("a program did not link");
 });
