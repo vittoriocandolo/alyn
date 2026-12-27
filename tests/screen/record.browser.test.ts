@@ -63,3 +63,15 @@ test("a screen made anew, with the title parked, can be looked back along", asyn
   expect(title).toBeGreaterThan(8);
   screen.release();
 }, 120_000);
+
+test("a screen made anew that changes size before its field is back has the title parked all the same", async () => {
+  const screen = made();
+  await screen.resize(W, H);
+  void screen.show(night);
+  screen.park();
+  await screen.resize(W, H);
+  await run(screen, 0, 1);
+  screen.look("title", 1);
+  expect(screen.away).toBe(true);
+  screen.release();
+}, 120_000);

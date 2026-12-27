@@ -182,9 +182,10 @@ export type Stage = {
   redraw: boolean;
   /** The worker's answers that belong to this stage. */
   jobs: Set<number>;
-  /** Settles when its paint and its light are on the screen. */
+  /** Settles when its paint and its light are on the screen, or when it is let go of before that (`abandon`). */
   ready: Promise<void>;
   settle: () => void;
+  abandon: () => void;
   /** Those who cross into this field from the last one. */
   origins: Origins;
   /** The pictures of this run's finished nights, in order; and, for the night on the field, its own once it is over. */
@@ -262,15 +263,16 @@ function firstLight(scene: Scene, at: Layout, ref: Layout, w: number, h: number)
  * When a stage is ready: a night once its paint and its ground have come, the title once its paint has, the end of a
  * run at once. `settle` is called as each comes.
  */
-function readiness(scene: Scene): { ready: Promise<void>; settle: () => void } {
-  let settle = (): void => {};
+function readiness(scene: Scene): Pick<Stage, "ready" | "settle" | "abandon"> {
+  const { promise, resolve } = Promise.withResolvers<void>();
   let pending = scene.kind === "night" ? 2 : 1;
-  const ready = new Promise<void>((resolve) => {
-    settle = () => {
+  return {
+    ready: promise,
+    settle: () => {
       if (--pending === 0) resolve();
-    };
-  });
-  return { ready, settle };
+    },
+    abandon: resolve,
+  };
 }
 
 /** A stage as it starts: its light on the GPU, no paint yet, nothing played. */
@@ -664,10 +666,11 @@ export function age(stage: Stage, time: number): void {
   stage.age.now = stage.age.from + (stage.age.to - stage.age.from) * (1 - (1 - closing) ** 2);
 }
 
-/** A stage let go of: its textures, and any answer still to come for it. */
+/** A stage let go of: its textures, any answer still to come for it, and whatever waited for it to be ready. */
 export function dispose(gl: GL, stage: Stage): void {
   drop(gl, stage.light, stage.paint.top, stage.paint.relief, stage.paint.oldTop, stage.paint.oldRelief);
   stage.jobs.clear();
+  stage.abandon();
 }
 
 /** Where each living light is, at the reference scale, and how long its pulse: x, y, seconds, 1 if it is there. */
