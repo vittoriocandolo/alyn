@@ -16,6 +16,12 @@ import { pictured } from "./runs.ts";
 import { flick, keepCanvas, launchOptions, lightAt } from "./browser.ts";
 import { serve } from "./serve.ts";
 
+const engines = { chromium, firefox, webkit };
+const named = process.argv.slice(2);
+const wanted = named.filter((a): a is keyof typeof engines => a in engines);
+if (wanted.length < named.length)
+  throw new Error(`no browser is called ${named.filter((a) => !(a in engines)).join(" or ")}`);
+
 const VIEW = { width: 768, height: 480 }; // small, so that software drawing keeps up
 const served = await serve();
 const address = served.address;
@@ -220,8 +226,6 @@ const tests: [string, Test][] = [
   ],
 ];
 
-const engines = { chromium, firefox, webkit };
-const wanted = process.argv.slice(2).filter((a): a is keyof typeof engines => a in engines);
 // tests by part of their names: ONLY=keyboard,resize node tools/e2e.ts
 const only = process.env["ONLY"];
 let failed = 0;

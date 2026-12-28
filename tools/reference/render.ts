@@ -3,6 +3,7 @@
 // Reference renderer for ALYN: draws the fixtures in reference/fixtures with the game's own light and paint, through a
 // lens on the CPU, and writes reference/images/*.png. No browser, no dependencies.
 //   node tools/reference/render.ts            draw every reference image
+//   node tools/reference/render.ts <name>     draw the reference images with this in their names
 //   node tools/reference/render.ts golden     draw the one golden frame that is not a reference image (night 5)
 // The golden test compares the build with reference/images/00-title.png and 01-night-3-in-progress.png directly.
 import fs from "node:fs";
@@ -236,7 +237,9 @@ if (import.meta.main) {
   };
   if (what === "golden")
     for (const [name, picture] of Object.entries(GOLDEN)) draw(name, picture, "tests/screen/golden");
-  else
-    for (const [name, picture] of Object.entries(PICTURES))
-      if (what === "all" || name.includes(what)) draw(name, picture, "reference/images");
+  else {
+    const wanted = Object.entries(PICTURES).filter(([name]) => what === "all" || name.includes(what));
+    if (wanted.length === 0) throw new Error(`no reference image is called ${what}`);
+    for (const [name, picture] of wanted) draw(name, picture, "reference/images");
+  }
 }
