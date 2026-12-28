@@ -16,7 +16,7 @@
   "scripts": {
     "sim": "node sim/run-sim.ts",
     "reference": "node tools/reference/render.ts",
-    "look": "node tools/reference/check.ts 200",
+    "paint": "node tools/reference/check.ts 200",
     "size": "node tools/size.ts",
     "markdown": "git ls-files -z '*.md' | xargs -0 uv run --project tools/markdown --locked mdformat",
     "spelling": "uv run --project tools/spelling --locked typos",
