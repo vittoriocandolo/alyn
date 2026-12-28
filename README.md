@@ -33,10 +33,7 @@ pnpm exec vp dev
 and open the address it prints. `pnpm exec vp build` makes the site in `dist/`; every address in it is relative, so it
 plays wherever it is put.
 
-`pnpm run verify` runs every check: the format, lint and type checks, the Markdown's format, the tests (among them the
-build's frames against the reference's, in Chromium, Firefox and WebKit: `pnpm exec playwright install` first), the
-build, the size budget and the readability of the paint. It requires every line and every branch of `src/` to run in the
-tests too.
+`pnpm run verify` runs every check, which [CONTRIBUTING.md](CONTRIBUTING.md#check-a-change) lists.
 
 ## Playing
 
